@@ -1823,7 +1823,7 @@ $('#gear').onclick = () => {
 
 /* ================= Sicherung ================= */
 const BK_DIR = 'Fitness-Multiversum';
-const backupJSON = () => JSON.stringify({app:'Fitness-Multiversum', v:1, date:new Date().toISOString(), cfg:S.cfg, prof:S.prof, log:S.log, foods:S.foods, weights:S.weights, water:S.water, sport:S.sport, fast:S.fast, measures:S.measures, ch:S.ch, badges:S.badges, garmin:{days:S.g.days, sleep:S.g.sleep, acts:S.g.acts}});
+const backupJSON = () => JSON.stringify({app:'Fitness-Multiversum', v:1, date:new Date().toISOString(), cfg:S.cfg, prof:S.prof, log:S.log, foods:S.foods, weights:S.weights, water:S.water, sport:S.sport, fast:S.fast, measures:S.measures, ch:S.ch, badges:S.badges, garmin:{days:S.g.days, sleep:S.g.sleep, acts:S.g.acts, hrv:S.g.hrv, hyd:S.g.hyd, vo2:S.g.vo2, fage:S.g.fage}});
 function importBackup(text){
   try{
     const d = JSON.parse(text); if(d.app !== 'Fitness-Multiversum') throw 0;
@@ -1832,7 +1832,7 @@ function importBackup(text){
     if(d.fast && !S.fast.hist.length) S.fast.hist = d.fast.hist || []; if(d.ch && !S.ch.on) S.ch = Object.assign(S.ch, d.ch); S.badges = Object.assign({}, d.badges || {}, S.badges);
     store('fx_sport', S.sport); store('fx_meas', S.measures); store('fx_fast', S.fast); store('fx_ch', S.ch); store('fx_badges', S.badges);
     S.foods = Object.assign({}, d.foods || {}, S.foods); S.water = Object.assign({}, d.water || {}, S.water);
-    if(d.garmin){ S.g.days = Object.assign({}, d.garmin.days || {}, S.g.days); S.g.sleep = Object.assign({}, d.garmin.sleep || {}, S.g.sleep); if(!S.g.acts.length) S.g.acts = d.garmin.acts || []; saveG(); }
+    if(d.garmin){ S.g.days = Object.assign({}, d.garmin.days || {}, S.g.days); S.g.sleep = Object.assign({}, d.garmin.sleep || {}, S.g.sleep); if(!S.g.acts.length) S.g.acts = d.garmin.acts || []; for(const k of ['hrv','hyd','vo2']) S.g[k] = Object.assign({}, d.garmin[k] || {}, S.g[k]); if(S.g.fage == null && d.garmin.fage != null) S.g.fage = d.garmin.fage; saveG(); }
     if(d.prof && !S.prof) S.prof = d.prof;
     if(d.cfg && !S.cfg.name) S.cfg = Object.assign(S.cfg, d.cfg, {notify:S.cfg.notify});
     saveLog(); saveWeights(); saveWater(); saveProf(); saveCfg(); closeSheet(); renderAll();
