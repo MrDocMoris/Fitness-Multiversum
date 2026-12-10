@@ -1,7 +1,9 @@
 {
-  "build": 4,
-  "version": "1.4",
-  "size": 6509232,
-  "apk": "https://github.com/MrDocMoris/Fitness-Multiversum/releases/download/v1.4/Fitness-Multiversum.apk",
-  "notes": "Include additional Garmin history in local backups"
+  "build": 5,
+  "version": "1.5",
+  "size": 8065475,
+  "apk": "https://github.com/MrDocMoris/Fitness-Multiversum/releases/download/v1.5/Fitness-Multiversum.apk",
+  "web": "https://github.com/MrDocMoris/Fitness-Multiversum/releases/download/v1.5/web.zip",
+  "minNative": 5,
+  "notes": "Automatische Updates ohne APK (wie bei Familien-Multiversum)"
 }
