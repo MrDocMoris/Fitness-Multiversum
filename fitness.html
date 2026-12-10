@@ -217,6 +217,7 @@ input[type=datetime-local]{width:100%;background:var(--panel2);border:1px solid 
 .bars .b .stack{width:70%;display:flex;flex-direction:column;border-radius:4px 4px 0 0;overflow:hidden;min-height:2px}.bars .b .stack i{display:block;width:100%;border-radius:0;min-height:0}
 .legend{display:flex;gap:12px;justify-content:center;font-size:11px;color:var(--mute);margin-top:6px;flex-wrap:wrap}.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
 .ns{display:inline-block;font-size:10px;font-weight:800;padding:2px 7px;border-radius:6px;color:#0b0a1a;margin-left:4px;vertical-align:1px}.ns-a{background:#3fd68a}.ns-b{background:#9be15d}.ns-c{background:#ffd36b}.ns-d{background:#ffa94d}.ns-e{background:#ff6b6b}
+.otabar{position:fixed;left:12px;right:12px;bottom:calc(76px + var(--safe-b));z-index:60;display:flex;gap:10px;align-items:center;text-align:left;padding:12px 14px;border-radius:16px;border:1px solid var(--acc);background:var(--panel);color:var(--text);font:inherit;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
 </style>
 </head>
 <body>
@@ -1817,7 +1818,7 @@ $('#gear').onclick = () => {
   $('#s-bkn').onclick = () => writeBackup(true);
   $('#s-cp').onclick = async () => { try{ await navigator.clipboard.writeText(backupJSON()); toast('Sicherung kopiert'); }catch(e){ toast('Kopieren nicht möglich'); } };
   $('#s-paste').onclick = () => { openSheet(`<h2>Sicherung einfügen</h2><textarea id="imp-t" style="min-height:160px" placeholder="Hier die kopierte Sicherung einfügen"></textarea><div class="btns"><button class="btn pri" id="imp-go">Einfügen</button></div><p class="muted" style="font-size:12px">Vorhandene Einträge bleiben erhalten, neue kommen dazu.</p>`); $('#imp-go').onclick = () => importBackup($('#imp-t').value); };
-  $('#upd-check').onclick = () => { if(S.update) showUpdateSheet(); else checkUpdate(true); };
+  $('#upd-check').onclick = () => { if(S.otaReady) otaApply(); else if(S.update && !S.update.ota) showUpdateSheet(); else checkUpdate(true); };
   renderUpdateInfo(); renderNotifyInfo(); renderBackupInfo();
 };
 
@@ -1872,12 +1873,46 @@ async function checkUpdate(manual){
     if(!r.ok){ if(manual) toast(r.status === 404 ? 'Update-Info nicht gefunden – ist das GitHub-Repo öffentlich?' : `Update-Server antwortet nicht (Fehler ${r.status})`); return; }
     const v = await r.json(), build = parseInt(v.build, 10);
     S.update = (build > APP_BUILD && v.apk) ? {build, url:v.apk, notes:v.notes || '', size:v.size} : null;
+    // Automatisches Update ohne APK: nur die App-Dateien werden ausgetauscht (geht, solange die installierte APK neu genug ist)
+    if(S.update && hasOta() && v.web === 'https://github.com/MrDocMoris/Fitness-Multiversum/releases/download/v1.' + build + '/web.zip'){
+      const UPD = plug('CapacitorUpdater');
+      let nat = 0; try{ nat = parseInt(String((await UPD.getBuiltinVersion()).version).split('.').pop(), 10) || 0; }catch(e){}
+      if(nat && nat >= (parseInt(v.minNative, 10) || Infinity)){ S.update.ota = true; renderUpdateInfo(); await otaLoad(UPD, build, v.web, manual); return; }
+    }
     renderUpdateInfo();
     if(S.update){ if(manual || store('fx_upd_skip') !== build) showUpdateSheet(); }
     else if(manual) toast('Du hast die neueste Version');
   }catch(e){ if(manual) toast('Update-Info ist fehlerhaft'); }
 }
-function renderUpdateInfo(){ const el = $('#upd-info'); if(!el) return; el.innerHTML = `Version 1.${APP_BUILD || '–'}` + (S.update ? ` · <b style="color:var(--acc)">1.${S.update.build} verfügbar</b>` : ''); }
+function hasOta(){ return NATIVE && !!(window.Capacitor.isPluginAvailable && window.Capacitor.isPluginAvailable('CapacitorUpdater')); }
+let _otaBusy = false;
+async function otaLoad(UPD, build, url, manual){
+  if(S.otaReady && S.otaReady.build === build){ showOtaBar(); if(manual) otaApply(); return; }
+  if(_otaBusy) return; _otaBusy = true;
+  try{
+    const ver = '1.' + build;
+    let b = null; try{ b = ((await UPD.list()).bundles || []).find(x => x.version === ver && x.status !== 'error'); }catch(e){}
+    if(!b){ if(manual) toast(`Update ${ver} wird geladen …`); b = await UPD.download({url, version:ver}); }
+    await UPD.next({id:b.id}); // wird spätestens beim nächsten Öffnen der App aktiv
+    S.otaReady = {build, id:b.id}; renderUpdateInfo(); showOtaBar();
+    if(manual) otaApply();
+  }catch(e){
+    console.log('Auto-Update:', e);
+    if(manual){ S.update.ota = false; showUpdateSheet(); }
+  }finally{ _otaBusy = false; }
+}
+function showOtaBar(){
+  if(!S.otaReady || $('#otabar')) return;
+  const b = document.createElement('button'); b.id = 'otabar'; b.className = 'otabar';
+  b.innerHTML = `✨ <span><b>Update 1.${S.otaReady.build} ist da</b> · Tippen zum Neustarten – sonst beim nächsten Öffnen</span>`;
+  b.onclick = otaApply; document.body.appendChild(b);
+}
+async function otaApply(){
+  const UPD = plug('CapacitorUpdater'); if(!UPD || !S.otaReady) return;
+  toast('Update wird eingespielt …');
+  try{ await UPD.set({id:S.otaReady.id}); }catch(e){ toast('Update klappt gerade nicht – kommt beim nächsten Öffnen'); }
+}
+function renderUpdateInfo(){ const el = $('#upd-info'); if(!el) return; el.innerHTML = `Version 1.${APP_BUILD || '–'}` + (S.otaReady ? ` · <b style="color:var(--acc)">1.${S.otaReady.build} geladen – Neustart</b>` : S.update ? ` · <b style="color:var(--acc)">1.${S.update.build} verfügbar</b>` : '') + (hasOta() ? '<br><small class="muted">Updates kommen automatisch</small>' : ''); }
 function showUpdateSheet(){
   const u = S.update; if(!u) return;
   const notes = u.notes.replace(/\r/g, '').replace(/^#+\s*/gm, '').replace(/\*\*/g, '').trim();
@@ -1933,6 +1968,10 @@ showView('home');
 if(!S.prof) setTimeout(goalSheet, 500);
 badgeCheck();
 setTimeout(fdbCheckUpdate, 8000);
+// App ist fehlerfrei gestartet -> Update behalten (sonst springt sie automatisch auf die vorige Version zurück)
+if(hasOta()) plug('CapacitorUpdater').notifyAppReady().catch(() => {});
+// Nach längerer Pause (App im Hintergrund) erneut nach Updates schauen
+{ let _lastUpd = Date.now(); document.addEventListener('visibilitychange', () => { if(!document.hidden && Date.now() - _lastUpd > 30 * 60000){ _lastUpd = Date.now(); checkUpdate(false); } }); }
 if(NATIVE){ askNotify(false); scheduleReminders(); setTimeout(() => checkUpdate(false), 1500); if(gActive() && Date.now() - (S.g.last || 0) > 30 * 60e3) setTimeout(() => garminSync(false), 1200); if(!store('fx_lastbk') || Date.now() - store('fx_lastbk') > 864e5) setTimeout(() => writeBackup(false), 4000); }
 </script>
 </body>
