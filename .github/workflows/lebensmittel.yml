@@ -33,7 +33,7 @@ jobs:
       - name: Datenbank bauen
         run: |
           pip install --quiet openpyxl
-          BLS_DEBUG=1 python tools/build_food_db.py --out out --max 300000 2>&1 | tee build-log.txt
+          python tools/build_food_db.py --out out --max 300000 2>&1 | tee build-log.txt
           test -f out/meta.json
           cp build-log.txt out/build-log.txt
           ls -la out
