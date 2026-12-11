@@ -17,7 +17,7 @@ import argparse, csv, gzip, io, json, os, re, sys, time, urllib.request
 
 OFF_URL = 'https://static.openfoodfacts.org/data/en.openfoodfacts.org.products.csv.gz'
 BLS_URLS = os.environ.get('BLS_URL', '').split() + ['https://blsdb.de/assets/uploads/BLS_4_0_Daten_2025_DE.xlsx', 'https://www.blsdb.de/assets/uploads/BLS_4_0_Daten_2025_DE.xlsx']
-BLS_PAGES = ['https://blsdb.de/faq', 'https://blsdb.de/bls', 'https://blsdb.de/']
+BLS_PAGES = ['https://blsdb.de/faq', 'https://blsdb.de/bls', 'https://blsdb.de/', 'https://blsdb.de/search']
 CH_URL = 'https://naehrwertdaten.ch/wp-content/uploads/2023/08/Schweizer_Nahrwertdatenbank.xlsx'
 COUNTRIES = ('en:germany', 'en:austria', 'en:switzerland')
 COLS = ['code', 'name', 'brand', 'kcal', 'p', 'c', 'f', 'sugar', 'fiber', 'salt', 'sg', 'sl', 'ns', 'nova', 'rank']
@@ -153,6 +153,9 @@ def find_bls():
     for page in BLS_PAGES:
         try:
             html = opener(page).read().decode('utf-8', 'replace')
+            if os.environ.get('BLS_DEBUG'):
+                os.makedirs('out/debug', exist_ok=True)
+                open('out/debug/' + re.sub(r'[^a-z0-9]+', '_', page.lower())[-40:] + '.html', 'w', encoding='utf-8').write(html)
             print('  Seite gelesen:', page, len(html), 'Zeichen; Links:', ', '.join(sorted(set(re.findall(r'href=["\']([^"\']+\.(?:xlsx|zip|csv))', html, re.I))))[:600], flush=True)
             for m in re.finditer(r'href=["\']([^"\']+?\.(?:xlsx|zip))["\']', html, re.I):
                 u = m.group(1)
