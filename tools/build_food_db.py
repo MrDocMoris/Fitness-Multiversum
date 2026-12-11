@@ -148,29 +148,54 @@ def read_ch(src):
     return out
 
 def find_bls():
-    """Sucht die BLS-Datei: erst bekannte Adressen, dann Links auf den Seiten von blsdb.de."""
-    cands = list(BLS_URLS)
-    for page in BLS_PAGES:
-        try:
-            html = opener(page).read().decode('utf-8', 'replace')
-            if os.environ.get('BLS_DEBUG'):
-                os.makedirs('out/debug', exist_ok=True)
-                open('out/debug/' + re.sub(r'[^a-z0-9]+', '_', page.lower())[-40:] + '.html', 'w', encoding='utf-8').write(html)
-            print('  Seite gelesen:', page, len(html), 'Zeichen; Links:', ', '.join(sorted(set(re.findall(r'href=["\']([^"\']+\.(?:xlsx|zip|csv))', html, re.I))))[:600], flush=True)
-            for m in re.finditer(r'href=["\']([^"\']+?\.(?:xlsx|zip))["\']', html, re.I):
-                u = m.group(1)
-                if not u.startswith('http'): u = 'https://blsdb.de/' + u.lstrip('/')
-                if re.search(r'daten|data', u, re.I) and 'mapping' not in u.lower() and u not in cands: cands.append(u)
-        except Exception as e:
-            print('  Seite nicht lesbar:', page, e)
-    for u in cands:
+    """Lädt die BLS-Datei wie im Browser: Seite „BLS-Daten“ öffnen, Download-Link (mit Sitzungs-Token) folgen."""
+    import http.cookiejar, html as H
+    for u in BLS_URLS:  # z. B. lokale Testdatei über BLS_URL
         try:
             data = opener(u).read()
-            if data[:2] == b'PK' and len(data) > 3000:
-                print('BLS gefunden:', u, len(data), 'Bytes'); return u, data
-            print('  keine Excel-Datei:', u)
+            if data[:2] == b'PK' and len(data) > 3000: print('BLS gefunden:', u, len(data), 'Bytes'); return u, data
         except Exception as e:
             print('  nicht ladbar:', u, e)
+    cj = http.cookiejar.CookieJar()
+    op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+    ua = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
+    def get(u, ref='https://blsdb.de/', data=None):
+        req = urllib.request.Request(u, data=data, headers={'User-Agent': ua, 'Referer': ref, 'Accept-Language': 'de-DE,de;q=0.9'})
+        r = op.open(req, timeout=180)
+        return r.read(), r.headers.get('Content-Type', ''), r.geturl()
+    def dbg(name, body):
+        if os.environ.get('BLS_DEBUG'):
+            os.makedirs('out/debug', exist_ok=True); open('out/debug/' + name, 'wb').write(body)
+    def links(html, base):
+        out = []
+        for m in re.finditer(r'(?:href|action)=["\']([^"\']+)["\']', H.unescape(html)):
+            u = m.group(1)
+            if u.startswith(('javascript', '#', 'mailto')): continue
+            out.append(urllib.parse.urljoin(base, u))
+        return out
+    import urllib.parse
+    try:
+        body, ct, url = get('https://blsdb.de/search')
+        html = body.decode('utf-8', 'replace'); dbg('search.html', body)
+        todo = [u for u in links(html, url) if '/download' in u]
+        print('  Download-Links:', todo[:5], flush=True)
+        seen = set()
+        for depth in range(3):
+            nxt = []
+            for u in todo:
+                if u in seen: continue
+                seen.add(u)
+                b, ct, real = get(u, ref=url)
+                print(f'  {u[:90]} -> {ct} {len(b)} Bytes', flush=True)
+                if b[:2] == b'PK' and len(b) > 100000: print('BLS gefunden über', real); return real, b
+                if 'html' in ct:
+                    dbg(f'step{depth}.html', b)
+                    h = b.decode('utf-8', 'replace')
+                    nxt += [x for x in links(h, real) if re.search(r'xlsx|zip|download|daten', x, re.I) and x not in seen]
+            todo = nxt
+            if not todo: break
+    except Exception as e:
+        print('  BLS-Download fehlgeschlagen:', e, flush=True)
     return None, None
 
 def read_bls():
