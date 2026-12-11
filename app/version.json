@@ -1,9 +1,10 @@
 {
-  "build": 5,
-  "version": "1.5",
-  "size": 8065475,
-  "apk": "https://github.com/MrDocMoris/Fitness-Multiversum/releases/download/v1.5/Fitness-Multiversum.apk",
-  "web": "https://github.com/MrDocMoris/Fitness-Multiversum/releases/download/v1.5/web.zip",
-  "minNative": 5,
-  "notes": "Automatische Updates ohne APK (wie bei Familien-Multiversum)"
+  "build": 6,
+  "version": "1.6",
+  "size": 8065615,
+  "apk": "https://github.com/MrDocMoris/Fitness-Multiversum/releases/download/v1.6/Fitness-Multiversum.apk",
+  "web": "https://github.com/MrDocMoris/Fitness-Multiversum/releases/download/v1.6/web.zip",
+  "checksum": "fa91c9a292aabf0d8d6803e78c2f54996b401e9c5037b6467584d36c1b64d80f",
+  "minNative": 6,
+  "notes": "Automatisches Update repariert: Prüfsumme mitschicken"
 }
