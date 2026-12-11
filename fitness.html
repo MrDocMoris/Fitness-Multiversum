@@ -148,7 +148,8 @@ h3{font-size:13px;text-transform:uppercase;letter-spacing:.12em;color:var(--mute
 #sheet.on{transform:none}
 #scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:19;display:none}
 #scrim.on{display:block}
-.grab{width:40px;height:4px;background:var(--line);border-radius:4px;margin:2px auto 12px}
+.grab{width:44px;height:5px;background:var(--mute);opacity:.6;border-radius:4px;margin:2px auto 12px;position:relative}
+.grab::after{content:"";position:absolute;left:-70px;right:-70px;top:-16px;bottom:-14px}
 label.f{display:block;font-size:12px;color:var(--mute);margin:10px 0 4px}
 input[type=text],input[type=email],input[type=password],input[type=date],input[type=time],input[type=search],select,textarea{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 11px;outline:none;color-scheme:dark}
 input:focus,select:focus,textarea:focus{border-color:#7a6cff}
@@ -218,6 +219,10 @@ input[type=datetime-local]{width:100%;background:var(--panel2);border:1px solid 
 .legend{display:flex;gap:12px;justify-content:center;font-size:11px;color:var(--mute);margin-top:6px;flex-wrap:wrap}.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
 .ns{display:inline-block;font-size:10px;font-weight:800;padding:2px 7px;border-radius:6px;color:#0b0a1a;margin-left:4px;vertical-align:1px}.ns-a{background:#3fd68a}.ns-b{background:#9be15d}.ns-c{background:#ffd36b}.ns-d{background:#ffa94d}.ns-e{background:#ff6b6b}
 .otabar{position:fixed;left:12px;right:12px;bottom:calc(76px + var(--safe-b));z-index:60;display:flex;gap:10px;align-items:center;text-align:left;padding:12px 14px;border-radius:16px;border:1px solid var(--acc);background:var(--panel);color:var(--text);font:inherit;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+#ptr{position:fixed;z-index:30;left:50%;top:calc(6px + var(--safe-t));width:40px;height:40px;margin-top:-46px;border-radius:50%;display:grid;place-items:center;background:var(--panel2);border:1px solid var(--line);color:var(--mute);transform:translate(-50%,0);opacity:0;box-shadow:var(--glow);pointer-events:none;transition:opacity .15s}
+#ptr svg{width:20px;height:20px}#ptr.ready{color:var(--acc);border-color:var(--acc)}#ptr.spin svg{animation:spin .8s linear infinite;color:var(--acc)}
+@keyframes spin{to{transform:rotate(360deg)}}
+#sheet.drag{transition:none}
 </style>
 </head>
 <body>
@@ -245,6 +250,7 @@ input[type=datetime-local]{width:100%;background:var(--panel2);border:1px solid 
 <div id="scrim"></div>
 <div id="sheet"></div>
 <div id="toast"></div>
+<div id="ptr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.5 4.5L20 16"/><path d="M20 20v-4h-4"/></svg></div>
 <script>
 const APP_BUILD = 0; // wird beim Bauen der APK durch die Build-Nummer ersetzt
 const UPDATE_INFO = 'https://raw.githubusercontent.com/MrDocMoris/Fitness-Multiversum/main/app/version.json';
@@ -1825,6 +1831,46 @@ function migrateQuickFoods(){
   Object.values(seen).forEach(e => keepQuickFood(e));
   store('fx_qmig', 1); saveFoods();
 }
+
+/* ================= Runterziehen zum Aktualisieren ================= */
+async function refreshEverything(){
+  const jobs = [loadPhoneSteps(), fdbCheckUpdate()];
+  if(gActive()) jobs.push((async () => { await importGarminBg(); await garminSync(true); })());
+  if(NATIVE) jobs.push(checkUpdate(false));
+  await Promise.allSettled(jobs);
+  renderAll(); updateWidget();
+  if(!gActive()) toast(S.cfg.phoneSteps ? '👟 Schritte aktualisiert' : '✓ Aktualisiert');
+}
+(() => {
+  const ptr = $('#ptr'); let y0 = null, dy = 0, view = null, busy = false;
+  document.addEventListener('touchstart', e => {
+    view = e.target.closest('.view'); if(busy || !view || view.scrollTop > 0 || $('#sheet').classList.contains('on')){ y0 = null; return; }
+    y0 = e.touches[0].clientY; dy = 0;
+  }, {passive:true});
+  document.addEventListener('touchmove', e => {
+    if(y0 === null) return; dy = e.touches[0].clientY - y0;
+    if(dy <= 0 || view.scrollTop > 0){ ptr.style.transform = 'translate(-50%,0)'; ptr.style.opacity = 0; ptr.classList.remove('ready'); return; }
+    const p = Math.min(dy, 120);
+    ptr.style.transform = `translate(-50%, ${p * 0.8}px) rotate(${p * 3}deg)`; ptr.style.opacity = Math.min(1, p / 70);
+    ptr.classList.toggle('ready', dy > 85);
+  }, {passive:true});
+  document.addEventListener('touchend', async () => {
+    if(y0 === null) return; const go = dy > 85; y0 = null;
+    if(go){ busy = true; ptr.classList.add('spin'); ptr.style.transform = 'translate(-50%, 60px)'; try{ await refreshEverything(); }catch(e){} busy = false; }
+    ptr.classList.remove('spin', 'ready'); ptr.style.transform = 'translate(-50%,0)'; ptr.style.opacity = 0;
+  });
+})();
+/* Fenster nach unten wischen zum Schließen */
+(() => {
+  const sh = $('#sheet'); let y0 = null, x0 = 0, dy = 0, drag = false, fromGrab = false;
+  sh.addEventListener('touchstart', e => { const onGrab = !!e.target.closest('.grab'); if(!onGrab && (sh.scrollTop > 0 || e.target.closest('input,textarea,select,video,.bars,.chart'))){ y0 = null; return; } fromGrab = onGrab; y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; dy = 0; drag = false; }, {passive:true});
+  sh.addEventListener('touchmove', e => {
+    if(y0 == null) return; const d = e.touches[0].clientY - y0, dx = Math.abs(e.touches[0].clientX - x0);
+    if(!drag){ if(d > 8 && d > dx * 1.5 && (sh.scrollTop <= 0 || fromGrab)){ drag = true; sh.classList.add('drag'); } else if(d < -4 || dx > 12){ y0 = null; return; } else return; }
+    dy = Math.max(0, d); sh.style.transform = `translateY(${dy}px)`;
+  }, {passive:true});
+  sh.addEventListener('touchend', () => { if(y0 == null) return; y0 = null; sh.classList.remove('drag'); sh.style.transform = ''; if(drag && dy > (fromGrab ? 70 : 110)) closeSheet(); drag = false; });
+})();
 
 /* ================= Navigation ================= */
 function showView(v){
