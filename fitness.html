@@ -320,7 +320,7 @@ const BASICS = BASICS_RAW.map(([name, kcal, p, c, f, sg, sl]) => ({id:'b:' + nam
 
 /* ================= Daten (nur auf dem Gerät) ================= */
 const S = {
-  cfg: Object.assign({name:'', notify:true, mealRemind:false, mealTimes:{breakfast:'09:30', lunch:'13:30', dinner:'19:30'}, weighRemind:false, weighAt:'07:30', credit:100, glass:250, waterRemind:false, showFast:true, moreOpen:false, gWater:true, sweatGoal:true}, store('fx_cfg') || {}),
+  cfg: Object.assign({name:'', notify:true, mealRemind:false, mealTimes:{breakfast:'09:30', lunch:'13:30', dinner:'19:30'}, weighRemind:false, weighAt:'07:30', credit:100, glass:250, waterRemind:false, showFast:true, moreOpen:false, gWater:true, sweatGoal:true, gBg:true, phoneSteps:false}, store('fx_cfg') || {}),
   prof: store('fx_prof') || null,     // {sex, birth, height, weight, goalWeight, activity, goal, macro, water, manualKcal}
   log: store('fx_log') || [],         // Tagebuch-Einträge
   foods: store('fx_foods') || {},     // eigene, gescannte und zuletzt benutzte Lebensmittel
@@ -333,6 +333,7 @@ const S = {
   photos: store('fx_photos') || [],         // Fortschrittsfotos (Vorschau; Bild in den App-Daten)
   ch: Object.assign({on:false, title:'Rock am Ring', date:'2027-06-04', start:'2026-09-01', bdays:'', exempt:{}, ack:{}, lost:null}, store('fx_ch') || {}),
   badges: store('fx_badges') || {}, _v: 0,
+  psteps: store('fx_psteps') || {},        // Schritte vom Handy-Sensor {datum: schritte}
   view: 'home', day: null, statRange: 7,
 };
 const saveCfg = () => { store('fx_cfg', S.cfg); scheduleReminders(); autoBackup(); };
@@ -379,7 +380,7 @@ const entriesOf = ds => logIndex().get(ds) || [];
 function sumOf(list){ const s = {kcal:0, p:0, c:0, f:0, sugar:0, fiber:0, salt:0}; list.forEach(e => { s.kcal += e.kcal || 0; s.p += e.p || 0; s.c += e.c || 0; s.f += e.f || 0; const x = e.sugar === undefined && e.food && e.food.per100 && e.grams ? calcEntry(e.food, e.grams) : e; s.sugar += x.sugar || 0; s.fiber += x.fiber || 0; s.salt += x.salt || 0; }); return s; }
 const dayTotals = ds => sumOf(entriesOf(ds));
 function calcEntry(food, grams){ const n = food.per100 || {}, k = grams / 100, o = v => v == null || v === '' ? null : v * k; return {kcal:(n.kcal || 0) * k, p:(n.p || 0) * k, c:(n.c || 0) * k, f:(n.f || 0) * k, sugar:o(n.sugar), fiber:o(n.fiber), salt:o(n.salt)}; }
-function amountText(e){ if(e.quick) return 'Schnell eingetragen'; if(e.portions && e.serving) return `${de(e.portions, 2)} × ${e.serving.label || 'Portion'} (${de(e.grams)} g)`; return `${de(e.grams)} ${e.unit || 'g'}`; }
+function amountText(e){ if(e.quick) return 'Schnell eingetragen'; if(e.food && e.food.portionOnly) return `${de(e.portions || 1, 2)} × Portion`; if(e.portions && e.serving) return `${de(e.portions, 2)} × ${e.serving.label || 'Portion'} (${de(e.grams)} g)`; return `${de(e.grams)} ${e.unit || 'g'}`; }
 
 /* ================= Tagebuch (Startseite) ================= */
 function ringSvg(frac, over){
@@ -415,7 +416,7 @@ function renderHome(){
           <div>🍽️ Gegessen <b>${de(tot.kcal)}</b></div>
           <div>🔥 Aktivität <b>${gActive() || act ? de(act) : '–'}</b></div>
           <div>🎯 Ziel <b>${de(goal)}</b></div>
-          ${gd && gd.steps != null ? `<div>👟 Schritte <b>${de(gd.steps)}</b></div>` : ''}
+          ${stepsOf(ds) ? `<div>👟 Schritte${stepsOf(ds).src === 'phone' ? ' 📱' : ''} <b>${de(stepsOf(ds).v)}</b></div>` : ''}
         </div>
       </div>
       <div class="macros">${macroBox('Eiweiß', 'cp', tot.p, mg.p)}${macroBox('Kohlenhydrate', 'cc', tot.c, mg.c)}${macroBox('Fett', 'cf', tot.f, mg.f)}</div>
@@ -557,12 +558,12 @@ function amountSheet(food, meal, entry, opts){
   if(!food){ toast('Lebensmittel nicht gefunden'); return; }
   const stored = S.foods[food.id]; if(stored) food = stored;
   const sv = food.serving && food.serving.g ? food.serving : null;
-  let unit = entry ? (entry.portions && sv ? 'p' : 'g') : (opts.grams ? 'g' : sv ? 'p' : 'g');
-  let amt = entry ? (unit === 'p' ? entry.portions : entry.grams) : (opts.grams || (sv ? 1 : 100));
+  let unit = food.portionOnly && sv ? 'p' : entry ? (entry.portions && sv ? 'p' : 'g') : (opts.grams ? 'g' : sv ? 'p' : 'g');
+  let amt = entry ? (unit === 'p' ? (entry.portions || (sv ? entry.grams / sv.g : 1)) : entry.grams) : (opts.grams && unit === 'g' ? opts.grams : unit === 'p' ? (opts.grams && sv ? opts.grams / sv.g : 1) : 100);
   const u = food.unit || 'g';
-  openSheet(`<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">${opts.back ? '<button class="iconbtn" id="a-back">←</button>' : ''}<div style="flex:1;min-width:0"><h2 style="margin:0">${food.recipe ? '🍲 ' : ''}${esc(food.name)}</h2><div class="muted">${esc(food.brand || '')}${food.brand ? ' · ' : ''}${de(food.per100.kcal)} kcal pro 100 ${u}${nsBadge(food)}</div></div><button class="iconbtn" id="a-fav" style="font-size:18px">${food.fav ? '⭐' : '☆'}</button></div>
+  openSheet(`<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px">${opts.back ? '<button class="iconbtn" id="a-back">←</button>' : ''}<div style="flex:1;min-width:0"><h2 style="margin:0">${food.recipe ? '🍲 ' : ''}${esc(food.name)}</h2><div class="muted">${esc(food.brand || '')}${food.brand ? ' · ' : ''}${de(food.per100.kcal)} kcal ${food.portionOnly ? 'pro Portion' : 'pro 100 ' + u}${nsBadge(food)}</div></div><button class="iconbtn" id="a-fav" style="font-size:18px">${food.fav ? '⭐' : '☆'}</button></div>
     ${pick ? '' : segHtml('a-meal', MEALS.map(([k, n, i]) => [k, i + ' ' + n.replace('essen', '')]), entry ? entry.meal : meal)}
-    <div class="two" style="margin-top:12px;align-items:center"><div style="flex:1.3"><input class="amtin" id="a-amt" inputmode="decimal" value="${de(amt, 2)}"></div><div>${segHtml('a-unit', [['g', u], ...(sv ? [['p', esc(sv.label || 'Portion')]] : [])], unit)}</div></div>
+    <div class="two" style="margin-top:12px;align-items:center"><div style="flex:1.3"><input class="amtin" id="a-amt" inputmode="decimal" value="${de(amt, 2)}"></div><div>${segHtml('a-unit', food.portionOnly && sv ? [['p', 'Portion']] : [['g', u], ...(sv ? [['p', esc(sv.label || 'Portion')]] : [])], unit)}</div></div>
     <div class="chips" id="a-quick" style="margin-top:8px"></div>
     <div class="nutri" id="a-nut"></div>
     <div class="btns"><button class="btn pri" id="a-save">${pick ? 'Übernehmen' : entry ? 'Speichern' : 'Eintragen'}</button>${entry || opts.del ? '<button class="btn del" id="a-del">' + (opts.del ? 'Entfernen' : 'Löschen') + '</button>' : ''}</div>
@@ -590,7 +591,7 @@ function amountSheet(food, meal, entry, opts){
 }
 function rememberFood(f){
   if(S.foods[f.id]) return S.foods[f.id];
-  const copy = {id:f.id, name:f.name, brand:f.brand || '', per100:{...f.per100}, serving:f.serving || null, code:f.code || null, unit:f.unit || 'g', src:f.src || (f.basic ? 'basic' : 'app'), basic:!!f.basic, own:!!f.own, ns:f.ns || null, nova:f.nova || null, generic:!!f.generic};
+  const copy = {portionOnly:!!f.portionOnly, id:f.id, name:f.name, brand:f.brand || '', per100:{...f.per100}, serving:f.serving || null, code:f.code || null, unit:f.unit || 'g', src:f.src || (f.basic ? 'basic' : 'app'), basic:!!f.basic, own:!!f.own, ns:f.ns || null, nova:f.nova || null, generic:!!f.generic};
   S.foods[f.id] = copy; return copy;
 }
 
@@ -601,15 +602,18 @@ function quickSheet(meal, entry){
     <label class="f">Bezeichnung (optional)</label><input type="text" id="q-name" value="${esc(entry ? entry.name : '')}" placeholder="z. B. Kantine, Kuchen bei Oma">
     <label class="f">Kalorien</label><input class="amtin" id="q-k" inputmode="decimal" value="${entry ? de(entry.kcal) : ''}" placeholder="kcal">
     <div class="two"><div><label class="f">Eiweiß (g)</label><input type="text" inputmode="decimal" id="q-p" value="${entry && entry.p ? de(entry.p, 1) : ''}"></div><div><label class="f">Kohlenh. (g)</label><input type="text" inputmode="decimal" id="q-c" value="${entry && entry.c ? de(entry.c, 1) : ''}"></div><div><label class="f">Fett (g)</label><input type="text" inputmode="decimal" id="q-f" value="${entry && entry.f ? de(entry.f, 1) : ''}"></div></div>
+    <div class="sw"><div>Als Lebensmittel merken<div class="muted">taucht danach in der Suche auf (Name nötig)</div></div><button class="tog${!entry || entry.qfood ? ' on' : ''}" id="q-keep"></button></div>
     <div class="btns"><button class="btn pri" id="q-save">${entry ? 'Speichern' : 'Eintragen'}</button>${entry ? '<button class="btn del" id="q-del">Löschen</button>' : ''}</div>`);
   wireSeg('q-meal');
+  $('#q-keep').onclick = e => e.currentTarget.classList.toggle('on');
   setTimeout(() => { const i = $('#q-k'); if(i && !entry) i.focus(); }, 300);
   $('#q-save').onclick = () => {
     const k = num($('#q-k').value); if(!(k >= 0) || isNaN(k)){ toast('Bitte Kalorien eingeben'); return; }
     const v = id => { const x = num($(id).value); return isNaN(x) ? 0 : x; };
     const data = {name:$('#q-name').value.trim() || 'Schnell eingetragen', meal:segVal('q-meal'), quick:true, kcal:k, p:v('#q-p'), c:v('#q-c'), f:v('#q-f')};
-    if(entry) Object.assign(entry, data); else S.log.push({id:uid(), date:S.day, ts:Date.now(), src:'app', ...data});
-    saveLog(); closeSheet(); renderAll(); toast('✓ Eingetragen'); if(!entry) afterLog([data.name]);
+    let e = entry; if(e) Object.assign(e, data); else{ e = {id:uid(), date:S.day, ts:Date.now(), src:'app', ...data}; S.log.push(e); }
+    const kept = $('#q-keep').classList.contains('on') ? keepQuickFood(e) : null;
+    saveLog(); closeSheet(); renderAll(); toast(kept ? `✓ Eingetragen & „${e.name}“ gemerkt` : '✓ Eingetragen'); if(!entry) afterLog([data.name]);
   };
   if(entry) $('#q-del').onclick = () => { if(!confirmTwice('#q-del')) return; S.log = S.log.filter(x => x.id !== entry.id); saveLog(); closeSheet(); renderAll(); };
 }
@@ -623,7 +627,7 @@ function ownFoodSheet(food, pre, meal, opts){
     ${pre && pre.per100 ? '<div class="hint good" style="margin-top:8px">✓ <span>Vom Etikett gelesen – bitte kurz mit der Packung vergleichen.</span></div>' : ''}
     <label class="f">Name</label><input type="text" id="o-name" value="${esc(f.name)}">
     <label class="f">Marke (optional)</label><input type="text" id="o-brand" value="${esc(f.brand || '')}">
-    <label class="f">Nährwerte pro 100</label>${segHtml('o-unit', [['g', 'g (fest)'], ['ml', 'ml (flüssig)']], f.unit || 'g')}
+    ${f.portionOnly ? '<label class="f">Nährwerte pro Portion</label>' : `<label class="f">Nährwerte pro 100</label>${segHtml('o-unit', [['g', 'g (fest)'], ['ml', 'ml (flüssig)']], f.unit || 'g')}`}
     <div class="two"><div><label class="f">Kalorien (kcal)</label><input type="text" inputmode="decimal" id="o-k" value="${val(n.kcal, 1)}"></div><div><label class="f">Eiweiß (g)</label><input type="text" inputmode="decimal" id="o-p" value="${val(n.p, 1)}"></div></div>
     <div class="two"><div><label class="f">Kohlenhydrate (g)</label><input type="text" inputmode="decimal" id="o-c" value="${val(n.c, 1)}"></div><div><label class="f">Fett (g)</label><input type="text" inputmode="decimal" id="o-f" value="${val(n.f, 1)}"></div></div>
     <div class="two"><div><label class="f">davon Zucker (g)</label><input type="text" inputmode="decimal" id="o-su" value="${val(n.sugar, 1)}"></div><div><label class="f">Ballaststoffe (g)</label><input type="text" inputmode="decimal" id="o-fi" value="${val(n.fiber, 1)}"></div><div><label class="f">Salz (g)</label><input type="text" inputmode="decimal" id="o-sa" value="${val(n.salt, 2)}"></div></div>
@@ -639,7 +643,7 @@ function ownFoodSheet(food, pre, meal, opts){
     const v = id => { const x = num($(id).value); return isNaN(x) ? 0 : x; }, vn = id => { const x = num($(id).value); return isNaN(x) ? null : x; };
     const sg = num($('#o-sg').value), code = $('#o-code').value.trim();
     const id = food && S.foods[food.id] && !food.basic ? food.id : (code ? 'own:' + code : 'own:' + uid());
-    const nf = Object.assign(S.foods[id] || {}, {id, name, brand:$('#o-brand').value.trim(), per100:{...(food ? food.per100 : {}), kcal:k, p:v('#o-p'), c:v('#o-c'), f:v('#o-f'), sugar:vn('#o-su'), fiber:vn('#o-fi'), salt:vn('#o-sa')}, serving:sg > 0 ? {g:sg, label:$('#o-sl').value.trim() || 'Portion'} : null, unit:segVal('o-unit') || 'g', code:code || null, own:true, src:'own', fav:food ? !!food.fav : false});
+    const nf = Object.assign(S.foods[id] || {}, {id, name, brand:$('#o-brand').value.trim(), per100:{...(food ? food.per100 : {}), kcal:k, p:v('#o-p'), c:v('#o-c'), f:v('#o-f'), sugar:vn('#o-su'), fiber:vn('#o-fi'), salt:vn('#o-sa')}, serving:f.portionOnly ? {g:100, label:'1 Portion'} : sg > 0 ? {g:sg, label:$('#o-sl').value.trim() || 'Portion'} : null, unit:f.portionOnly ? 'g' : segVal('o-unit') || 'g', portionOnly:!!f.portionOnly, code:code || null, own:true, src:'own', fav:food ? !!food.fav : false});
     S.foods[id] = nf; saveFoods(); toast('✓ Lebensmittel gespeichert');
     amountSheet(nf, meal || mealForNow(), null, opts);
   };
@@ -842,46 +846,18 @@ async function garminSync(manual){
   _gBusy = true; if(manual) toast('⌚ Garmin wird abgeglichen…');
   const t = todayStr(), first = S.g.first, errs = [], GROUPS = 9;
   const wins = (days, size) => { const out = []; let end = t; const stop = addDays(t, -days); while(end > stop){ const st = addDays(end, -(size - 1)); out.push([st < stop ? stop : st, end]); end = addDays(st, -1); } return out; };
-  S.g.hrv = S.g.hrv || {}; S.g.hyd = S.g.hyd || {}; S.g.vo2 = S.g.vo2 || {};
+  const step = async (name, fn) => { try{ await fn(); }catch(e){ errs.push(name); } };
   try{
     await gToken();
-    try{ // Tageswerte: Schritte, Kalorien, Puls, Stress, Body Battery, Intensität
-      const rows = arr(await gGet('/usersummary-service/v2/dailysummaries', {startDate:addDays(t, first ? -180 : -7), endDate:t}));
-      rows.forEach(d => { const ds = d.calendarDate; if(!ds) return; S.g.days[ds] = {steps:dig(d, 'movement', 'steps', 'value') ?? null, stepGoal:dig(d, 'movement', 'steps', 'goal') ?? null, dist:dig(d, 'movement', 'steps', 'distanceInMeters') ?? null, total:dig(d, 'calories', 'burnedTotal') ?? null, active:dig(d, 'calories', 'burnedActive') ?? null, resting:dig(d, 'calories', 'burnedResting') ?? null, rhr:dig(d, 'heartRate', 'restingValue') ?? null, stress:dig(d, 'stress', 'avgLevel') ?? null, bbMax:dig(d, 'bodyBattery', 'maxValue') ?? null, bbMin:dig(d, 'bodyBattery', 'minValue') ?? null, im:(dig(d, 'intensityMinutes', 'moderate') || 0) + 2 * (dig(d, 'intensityMinutes', 'vigorous') || 0), imGoal:dig(d, 'intensityMinutes', 'goal') ?? null}; });
-    }catch(e){ errs.push('Tageswerte'); }
-    try{ // Schlaf mit Phasen (max. 31 Tage pro Abfrage)
-      for(const [a, b] of wins(first ? 90 : 7, 31)) arr(await gGet('/sleep-service/sleep/dailySleepSummariesByDate', {startDate:a, endDate:b})).forEach(n => { if(n.calendarDate && n.sleepTimeSeconds) S.g.sleep[n.calendarDate] = {sec:n.sleepTimeSeconds, deep:n.deepSleepSeconds ?? null, light:n.lightSleepSeconds ?? null, rem:n.remSleepSeconds ?? null, awake:n.awakeSleepSeconds ?? null, score:dig(n, 'sleepScores', 'overall', 'value') ?? null, need:dig(n, 'sleepNeed', 'actual') ?? null}; });
-    }catch(e){ errs.push('Schlaf'); }
-    try{ // HRV über Nacht
-      for(const [a, b] of wins(first ? 90 : 7, 31)){ const r = await gGet(`/hrv-service/hrv/daily/${a}/${b}`); ((r && r.hrvSummaries) || arr(r)).forEach(h => { if(h.calendarDate) S.g.hrv[h.calendarDate] = {last:h.lastNightAvg ?? null, week:h.weeklyAvg ?? null, status:h.status || '', lo:dig(h, 'baseline', 'balancedLow') ?? null, hi:dig(h, 'baseline', 'balancedUpper') ?? null}; }); }
-    }catch(e){ errs.push('HRV'); }
-    try{ // Trinkmenge & Schweißverlust
-      for(const [a, b] of wins(first ? 30 : 7, 31)) arr(await gGet(`/usersummary-service/stats/hydration/daily/${a}/${b}`)).forEach(x => { const ds = x.calendarDate; if(!ds) return; const ml = x.valueInML ?? x.intakeInML ?? x.value ?? null, goal = x.goalInML ?? x.goal ?? null, sweat = x.sweatLossInML ?? x.sweatLoss ?? null; S.g.hyd[ds] = {ml:ml != null ? +ml : null, goal:goal != null ? +goal : null, sweat:sweat != null ? +sweat : null}; });
-    }catch(e){ errs.push('Wasser'); }
-    try{ // Gewicht (z. B. Garmin-Waage)
-      const ws = arr(await gGet(`/weight-service/weight/all/${addDays(t, first ? -365 : -30)}/${t}`));
-      let n = 0;
-      ws.forEach(x => { let w = x.weight; if(!w) return; if(w > 500) w = w / 1000; const ds = x.calendarDate || (x.date ? ymd(new Date(x.date)) : null); if(!ds) return; const id = 'g' + (x.samplePk || ds + '-' + w); if(S.weights.some(y => y.id === id)) return; S.weights.push({id, date:ds, kg:r1(w), fat:x.bodyFat || null, src:'garmin', ts:x.date || 0}); n++; });
-      if(n) saveWeights();
-    }catch(e){ errs.push('Gewicht'); }
-    try{ // VO2max (max. 28 Tage pro Abfrage)
-      for(const [a, b] of wins(first ? 168 : 14, 28)) arr(await gGet(`/metrics-service/metrics/maxmet/daily/${a}/${b}`)).forEach(rec => {
-        const add = (v, sport) => { const val = v.vo2MaxPreciseValue ?? v.vo2MaxValue; if(typeof val === 'number' && v.calendarDate) S.g.vo2[v.calendarDate + '|' + sport] = {date:v.calendarDate, v:Math.round(val * 10) / 10, sport}; };
-        if(rec && rec.calendarDate) add(rec, rec.sport || 'generic');
-        Object.entries(rec || {}).forEach(([k, v]) => { if(v && typeof v === 'object' && !Array.isArray(v)) add(v, k); });
-      });
-    }catch(e){ errs.push('VO2max'); }
-    try{ // Fitnessalter
-      const r = await gGet(`/fitnessage-service/fitnessage/v2/${t}`, {fullHistoryScan:true});
-      if(r && (r.fitnessAge || r.chronologicalAge)) S.g.fage = {fa:r.fitnessAge ?? null, ca:r.chronologicalAge ?? null, ach:r.achievableFitnessAge ?? null, prev:r.previousFitnessAge ?? null, date:t};
-    }catch(e){ errs.push('Fitnessalter'); }
-    try{ // Aktivitäten mit Details
-      const acts = arr(await gGet('/activitylist-service/activities/search/activities', {start:0, limit:50, startDate:addDays(t, first ? -90 : -21), endDate:t}));
-      const m = new Map(S.g.acts.map(a => [a.id, a]));
-      acts.forEach(a => m.set(a.activityId, {id:a.activityId, name:a.activityName || 'Aktivität', type:dig(a, 'activityType', 'typeKey') || (typeof a.activityType === 'string' ? a.activityType : ''), start:a.startTimeLocal || '', dur:a.duration || 0, dist:a.distance || 0, kcal:a.calories || 0, hr:a.averageHR || null, maxHr:a.maxHR || null, steps:a.steps || null, elev:a.elevationGain || null, spd:a.averageSpeed || null, ae:a.aerobicTrainingEffect ?? null, an:a.anaerobicTrainingEffect ?? null, load:a.activityTrainingLoad ? Math.round(a.activityTrainingLoad) : null, vo2:a.vO2MaxValue || null, z:[1, 2, 3, 4, 5].map(i => a['hrTimeInZone_' + i] || 0)}));
-      S.g.acts = [...m.values()].sort((a, b) => String(b.start).localeCompare(String(a.start))).slice(0, 200);
-    }catch(e){ errs.push('Aktivitäten'); }
-    S.g.first = false; S.g.last = Date.now(); S.g.err = errs.length >= GROUPS - 1 ? 'Abgleich fehlgeschlagen – später nochmal probieren.' : '';
+    await step('Tageswerte', async () => G_APPLY.daily(await gGet('/usersummary-service/v2/dailysummaries', {startDate:addDays(t, first ? -180 : -7), endDate:t})));
+    await step('Schlaf', async () => { for(const [a, b] of wins(first ? 90 : 7, 31)) G_APPLY.sleep(await gGet('/sleep-service/sleep/dailySleepSummariesByDate', {startDate:a, endDate:b})); });
+    await step('HRV', async () => { for(const [a, b] of wins(first ? 90 : 7, 31)) G_APPLY.hrv(await gGet(`/hrv-service/hrv/daily/${a}/${b}`)); });
+    await step('Wasser', async () => { for(const [a, b] of wins(first ? 30 : 7, 31)) G_APPLY.hyd(await gGet(`/usersummary-service/stats/hydration/daily/${a}/${b}`)); });
+    await step('Gewicht', async () => G_APPLY.weight(await gGet(`/weight-service/weight/all/${addDays(t, first ? -365 : -30)}/${t}`)));
+    await step('VO2max', async () => { for(const [a, b] of wins(first ? 168 : 14, 28)) G_APPLY.vo2(await gGet(`/metrics-service/metrics/maxmet/daily/${a}/${b}`)); });
+    await step('Fitnessalter', async () => G_APPLY.fage(await gGet(`/fitnessage-service/fitnessage/v2/${t}`, {fullHistoryScan:true})));
+    await step('Aktivitäten', async () => G_APPLY.acts(await gGet('/activitylist-service/activities/search/activities', {start:0, limit:50, startDate:addDays(t, first ? -90 : -21), endDate:t})));
+    S.g.first = false; S.g.last = Date.now(); S.g.lastBg = false; S.g.err = errs.length >= GROUPS - 1 ? 'Abgleich fehlgeschlagen – später nochmal probieren.' : '';
     saveG(); renderAll(); badgeCheck();
     if(manual) toast(errs.length ? `⌚ Abgeglichen (ohne ${errs.join(', ')})` : '⌚ Garmin abgeglichen');
   }catch(e){
@@ -893,7 +869,7 @@ async function garminSync(manual){
 function garminSheet(){
   const on = gActive();
   openSheet(`<h2>⌚ Garmin verbinden</h2>
-    ${on ? `<div class="hint ${S.g.err ? 'bad' : 'good'}" style="margin-bottom:10px">${S.g.err ? '⚠️ ' + esc(S.g.err) : '✓ Verbunden' + (S.g.last ? ' · zuletzt abgeglichen ' + new Date(S.g.last).toLocaleString('de-DE', {weekday:'short', hour:'2-digit', minute:'2-digit'}) + ' Uhr' : '')}</div>` : ''}
+    ${on ? `<div class="hint ${S.g.err ? 'bad' : 'good'}" style="margin-bottom:10px">${S.g.err ? '⚠️ ' + esc(S.g.err) : '✓ Verbunden' + (S.g.last ? (S.g.lastBg ? ' · im Hintergrund abgeglichen ' : ' · zuletzt abgeglichen ') + new Date(S.g.last).toLocaleString('de-DE', {weekday:'short', hour:'2-digit', minute:'2-digit'}) + ' Uhr' : '')}</div>` : ''}
     <p class="muted">Garmin hat eine offizielle <b>Personal API</b> für die eigenen Daten. Dafür brauchst du einmalig einen persönlichen Schlüssel:</p>
     <ol class="muted" style="padding-left:20px;margin:6px 0 10px"><li>Garmin Connect im Browser öffnen und anmelden</li><li>Einstellungen → <b>Personal API</b> → neuen Schlüssel erstellen (am besten 1 Jahr gültig)</li><li>Schlüssel kopieren (wird nur einmal angezeigt!) und hier einfügen</li></ol>
     <button class="btn" id="gk-open" style="width:100%">🌐 Garmin-Seite öffnen</button>
@@ -901,17 +877,19 @@ function garminSheet(){
     <div class="sw"><div>Sport-Kalorien gutschreiben<div class="muted">Kalorien aus Bewegung erhöhen dein Tagesziel</div></div>${segHtml('gk-cr', [[0, 'Aus'], [50, '50 %'], [100, '100 %']], S.cfg.credit)}</div>
     ${on ? `<div class="sw"><div>Trinkmenge aus Garmin übernehmen<div class="muted">was du in Garmin Connect einträgst, zählt auch hier</div></div><button class="tog${S.cfg.gWater !== false ? ' on' : ''}" id="gk-w"></button></div>
     <div class="sw"><div>Schweißverlust aufs Wasser-Ziel<div class="muted">an Sporttagen steigt dein Ziel automatisch</div></div><button class="tog${S.cfg.sweatGoal !== false ? ' on' : ''}" id="gk-sw"></button></div>` : ''}
+    ${NATIVE ? `<div class="sw"><div>🌙 Im Hintergrund abgleichen<div class="muted">alle 3 Stunden, auch nachts bei geschlossener App – morgens ist alles da</div></div><button class="tog${S.cfg.gBg !== false ? ' on' : ''}" id="gk-bg"></button></div>` : ''}
     <div class="btns"><button class="btn pri" id="gk-save">${on ? 'Speichern & abgleichen' : 'Verbinden'}</button>${on ? '<button class="btn del" id="gk-del">Trennen</button>' : ''}</div>
     <p class="muted" style="font-size:12px;margin-top:12px">🔒 Der Schlüssel bleibt nur auf deinem Handy und wird nicht mitgesichert. Abgerufen werden Schritte, Kalorien, Schlaf, HRV, Trinkmenge, Gewicht, VO2max, Fitnessalter und Aktivitäten. ${NATIVE ? '' : '<br>⚠️ Im Browser blockiert Garmin die Abfrage – das klappt nur in der Android-App.'}</p>`);
   $('#gk-open').onclick = () => openUrl('https://connect.garmin.com/app/settings/personalApiToken');
   wireSeg('gk-cr', v => { S.cfg.credit = +v; saveCfg(); renderAll(); });
+  if($('#gk-bg')) $('#gk-bg').onclick = e => { S.cfg.gBg = S.cfg.gBg === false; e.currentTarget.classList.toggle('on', S.cfg.gBg !== false); saveCfg(); syncGarminBg(); };
   [['#gk-w', 'gWater'], ['#gk-sw', 'sweatGoal']].forEach(([id, k]) => { if($(id)) $(id).onclick = e => { S.cfg[k] = S.cfg[k] === false; e.currentTarget.classList.toggle('on', S.cfg[k] !== false); saveCfg(); renderAll(); }; });
   $('#gk-save').onclick = async () => {
     const k = $('#gk').value.trim(); if(k.length < 10){ toast('Bitte den Schlüssel einfügen'); return; }
     const changed = k !== S.g.key; S.g.key = k; if(changed){ S.g.tok = ''; S.g.tokExp = 0; S.g.first = true; } S.g.err = ''; saveG();
-    closeSheet(); await garminSync(true);
+    closeSheet(); syncGarminBg(); await garminSync(true);
   };
-  if(on) $('#gk-del').onclick = () => { if(!confirmTwice('#gk-del')) return; S.g = {key:'', tok:'', tokExp:0, days:S.g.days, sleep:S.g.sleep, acts:S.g.acts, last:0, first:true}; saveG(); closeSheet(); renderAll(); toast('Garmin getrennt (bisherige Daten bleiben)'); };
+  if(on) $('#gk-del').onclick = () => { if(!confirmTwice('#gk-del')) return; S.g = {key:'', tok:'', tokExp:0, days:S.g.days, sleep:S.g.sleep, acts:S.g.acts, last:0, first:true}; saveG(); syncGarminBg(); closeSheet(); renderAll(); toast('Garmin getrennt (bisherige Daten bleiben)'); };
 }
 
 /* ================= Aktivität ================= */
@@ -928,15 +906,17 @@ function renderAct(){
   if(!hasG){
     const week = Array.from({length:7}, (_, i) => addDays(t, i - 6));
     $('#act').innerHTML = `<h1 style="margin:4px 0 14px">Aktivität</h1>
+      ${S.cfg.phoneSteps ? stepsCardHtml() : `<button class="card" id="ac-ps" style="width:100%;text-align:left;display:block;color:inherit;font:inherit"><div style="display:flex;gap:12px;align-items:center"><div style="font-size:30px">👟</div><div style="flex:1"><b>Schritte mit dem Handy zählen</b><div class="muted">Der Schrittzähler im Handy zählt mit, auch bei geschlossener App.</div></div><span class="chip on">Einschalten</span></div></button>`}
       <div class="kv"><div><span>🔥 Heute Sport</span><b>${de(manualKcal(t))} kcal</b></div><div><span>Diese Woche</span><b>${de(week.reduce((s, d) => s + manualKcal(d), 0))} kcal</b><span>${S.sport.filter(x => x.date >= week[0]).reduce((s, x) => s + x.min, 0)} min</span></div></div>
       ${sportHtml}
       <div class="card" style="margin-top:14px"><div style="display:flex;gap:12px;align-items:center"><div style="font-size:34px">⌚</div><div style="flex:1"><b>Garmin verbinden</b><div class="muted">Schritte, Kalorien, Schlaf, HRV, VO2max und Aktivitäten kommen dann automatisch.</div></div></div><div class="btns"><button class="btn pri" id="ac-con">Verbinden</button></div></div>`;
     $('#ac-con').onclick = garminSheet;
+    if($('#ac-ps')) $('#ac-ps').onclick = () => togglePhoneSteps(true);
   }else{
     const d = S.g.days[t] || {}, sl = S.g.sleep[t], hv = S.g.hrv[t];
     const week = Array.from({length:7}, (_, i) => addDays(t, i - 6));
-    const steps = week.map(ds => ({v:(S.g.days[ds] || {}).steps || 0, l:WD[parse(ds).getDay()], cur:ds === t, cls:((S.g.days[ds] || {}).steps || 0) >= ((S.g.days[ds] || {}).stepGoal || 10000) ? 'ok' : ''}));
-    const avgSteps = week.map(ds => (S.g.days[ds] || {}).steps).filter(v => v != null); const avg = avgSteps.length ? avgSteps.reduce((a, b) => a + b, 0) / avgSteps.length : 0;
+    const steps = week.map(ds => { const x = stepsOf(ds); return {v:x ? x.v : 0, l:WD[parse(ds).getDay()], cur:ds === t, cls:x && x.v >= x.goal ? 'ok' : ''}; });
+    const avgSteps = week.map(stepsOf).filter(Boolean).map(x => x.v); const avg = avgSteps.length ? avgSteps.reduce((a, b) => a + b, 0) / avgSteps.length : 0;
     const ws = weekStart(t), ig = imGoal(), imW = imWeek(ws), imDays = Array.from({length:7}, (_, i) => { const ds = addDays(ws, i); return {v:(S.g.days[ds] || {}).im || 0, l:WD[parse(ds).getDay()], cur:ds === t, cls:'ok'}; }), imS = imStreak();
     const nights = Array.from({length:14}, (_, i) => { const ds = addDays(t, i - 13); return {s:S.g.sleep[ds], l:parse(ds).getDate() + '.', cur:ds === t}; });
     const sw = nights.filter(n => n.s).map(n => n.s.sec), sAvg = sw.length ? sw.reduce((a, b) => a + b, 0) / sw.length : 0, sfl = sleepFoodLink();
@@ -948,8 +928,8 @@ function renderAct(){
       ${S.g.err ? `<button class="hint bad" id="ac-err" style="margin-bottom:12px">⚠️ <span>${esc(S.g.err)}</span></button>` : ''}
       ${readinessCard(t)}
       <div class="card"><div class="muted">Heute</div>
-        <div style="display:flex;align-items:baseline;gap:8px"><div class="big">${de(d.steps)}</div><span class="muted">/ ${de(d.stepGoal || 10000)} Schritte</span></div>
-        <div class="prog" style="height:10px"><i style="width:${Math.min(100, (d.steps || 0) / (d.stepGoal || 10000) * 100)}%"></i></div>
+        <div style="display:flex;align-items:baseline;gap:8px"><div class="big">${de((stepsOf(t) || {}).v)}</div><span class="muted">/ ${de(d.stepGoal || 10000)} Schritte${(stepsOf(t) || {}).src === 'phone' ? ' · vom Handy 📱' : ''}</span></div>
+        <div class="prog" style="height:10px"><i style="width:${Math.min(100, ((stepsOf(t) || {}).v || 0) / (d.stepGoal || 10000) * 100)}%"></i></div>
         <div class="kv three" style="margin-bottom:0"><div><span>🔥 Aktiv</span><b>${de(activeKcal(t))}</b><span>kcal${manualKcal(t) ? ' inkl. eigener' : ''}</span></div><div><span>Gesamt</span><b>${de(d.total)}</b><span>kcal</span></div><div><span>Strecke</span><b>${de((d.dist || 0) / 1000, 1)}</b><span>km</span></div></div></div>
       <div class="kv">${d.rhr ? `<div><span>❤️ Ruhepuls</span><b>${d.rhr}</b><span>bpm</span></div>` : ''}${hv && hv.last ? `<div><span>💓 HRV letzte Nacht</span><b>${hv.last} ms</b><span>${hrvDe(hv.status)}</span></div>` : ''}${d.bbMax != null ? `<div><span>🔋 Body Battery</span><b>${d.bbMin ?? '–'}–${d.bbMax}</b><span>heute</span></div>` : ''}${d.stress ? `<div><span>😮‍💨 Stress</span><b>${d.stress}</b><span>Durchschnitt</span></div>` : ''}${S.g.hyd[t] && S.g.hyd[t].sweat ? `<div><span>💦 Schweißverlust</span><b>${de(S.g.hyd[t].sweat)} ml</b><span>kommt aufs Wasser-Ziel</span></div>` : ''}</div>
       <h3>⚡ Intensitätsminuten · diese Woche</h3>
@@ -968,7 +948,7 @@ function renderAct(){
       <h3>Aktivitäten (Garmin)</h3>
       ${S.g.acts.length ? S.g.acts.slice(0, 30).map(a => `<button class="row" data-ga="${a.id}"><div class="ic">${ACT_ICON(a.type)}</div><div class="mid"><b>${esc(a.name)}</b><small>${a.start ? fmtDay(a.start.slice(0, 10)) + ', ' + a.start.slice(11, 16) + ' Uhr' : ''}${a.dist ? ` · ${de(a.dist / 1000, 2)} km` : ''}${a.hr ? ` · Ø ${a.hr} bpm` : ''}</small></div><div class="rt"><b>${de(a.kcal)} kcal</b><small>${fmtDur(a.dur)}</small></div></button>`).join('') : '<div class="empty">Noch keine Aktivitäten abgerufen.</div>'}
       ${sportHtml}
-      <p class="muted" style="font-size:12px">${S.g.last ? `Zuletzt abgeglichen: ${new Date(S.g.last).toLocaleString('de-DE', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})} Uhr` : ''}</p>`;
+      <p class="muted" style="font-size:12px">${S.g.last ? `${S.g.lastBg ? '🌙 Im Hintergrund abgeglichen' : 'Zuletzt abgeglichen'}: ${new Date(S.g.last).toLocaleString('de-DE', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})} Uhr` : ''}</p>`;
     $('#ac-sync').onclick = () => garminSync(true);
     $('#ac-set').onclick = garminSheet;
     if($('#ac-err')) $('#ac-err').onclick = garminSheet;
@@ -995,7 +975,7 @@ function renderStat(){
   const top = {}; S.log.filter(e => e.date >= days[0]).forEach(e => { const k = e.name; top[k] = top[k] || {n:k, kcal:0, x:0}; top[k].kcal += e.kcal; top[k].x++; });
   const topList = Object.values(top).sort((a, b) => b.kcal - a.kcal).slice(0, 8);
   const wpts = S.weights.filter(x => x.date >= days[0]).map(x => ({t:parse(x.date).getTime(), y:x.kg, ds:x.date}));
-  const gsteps = days.map(ds => (S.g.days[ds] || {}).steps).filter(v => v != null), myS = S.sport.filter(x => x.date >= days[0]);
+  const gsteps = days.map(stepsOf).filter(Boolean).map(x => x.v), myS = S.sport.filter(x => x.date >= days[0]);
   $('#stat').innerHTML = `<h1 style="margin:4px 0 14px">Auswertung</h1>
     ${segHtml('st-r', [[7, '7 Tage'], [30, '30 Tage'], [90, '3 Monate']], n)}
     <div class="hstats" style="margin-top:12px"><div><b>${de(avg.kcal)}</b><span>Ø kcal/Tag</span></div><div><b>${logged.length ? onTarget + '/' + logged.length : '–'}</b><span>Tage im Ziel</span></div><div><b style="${balance > 0 ? 'background:none;color:var(--bad);-webkit-text-fill-color:var(--bad)' : ''}">${balance > 0 ? '+' : ''}${de(balance)}</b><span>Bilanz kcal</span></div></div>
@@ -1548,7 +1528,7 @@ const BADGES = [
   ['wat7', '💧', 'Wasserratte', '7 Tage in Folge das Wasser-Ziel', s => s.bestWater >= 7],
   ['fast1', '⏱️', 'Erstes Fasten', 'Ein Fasten-Ziel geschafft', s => S.fast.hist.some(f => f.ok)],
   ['fast10', '🧘', 'Fasten-Profi', '10 Fasten-Ziele geschafft', s => S.fast.hist.filter(f => f.ok).length >= 10],
-  ['steps', '👟', '10.000 Schritte', 'An einem Tag 10.000 Schritte', s => Object.values(S.g.days).some(d => (d.steps || 0) >= 10000)],
+  ['steps', '👟', '10.000 Schritte', 'An einem Tag 10.000 Schritte', s => Object.values(S.g.days).some(d => (d.steps || 0) >= 10000) || Object.values(S.psteps || {}).some(v => v >= 10000)],
   ['sport', '🏃', 'In Bewegung', 'Erste Sporteinheit', s => S.sport.length >= 1 || S.g.acts.length >= 1],
   ['meas', '📏', 'Maßband', 'Körpermaße eingetragen', s => S.measures.length >= 1],
   ['photo', '📸', 'Vorher-Bild', 'Erstes Fortschrittsfoto', s => S.photos.length >= 1],
@@ -1589,7 +1569,7 @@ function openDeepLink(url){
 function logFood(food, g, meal, entry){
   food = rememberFood(food); if(!entry){ food.uses = (food.uses || 0) + 1; } food.last = Date.now();
   const n = calcEntry(food, g), sv = food.serving && food.serving.g ? food.serving : null;
-  const data = {name:food.name + (food.brand ? ` (${food.brand})` : ''), meal, grams:r1(g), unit:food.unit || 'g', portions:null, serving:sv, kcal:r1(n.kcal), p:r1(n.p), c:r1(n.c), f:r1(n.f), sugar:n.sugar == null ? null : r1(n.sugar), fiber:n.fiber == null ? null : r1(n.fiber), salt:n.salt == null ? null : Math.round(n.salt * 100) / 100, food:{id:food.id, name:food.name, brand:food.brand, per100:food.per100, serving:food.serving, unit:food.unit, code:food.code}};
+  const data = {name:food.name + (food.brand ? ` (${food.brand})` : ''), meal, grams:r1(g), unit:food.unit || 'g', portions:null, serving:sv, kcal:r1(n.kcal), p:r1(n.p), c:r1(n.c), f:r1(n.f), sugar:n.sugar == null ? null : r1(n.sugar), fiber:n.fiber == null ? null : r1(n.fiber), salt:n.salt == null ? null : Math.round(n.salt * 100) / 100, food:{id:food.id, name:food.name, brand:food.brand, per100:food.per100, serving:food.serving, unit:food.unit, code:food.code, portionOnly:!!food.portionOnly}};
   if(entry){ Object.assign(entry, data); return entry; }
   const e = {id:uid(), date:S.day, ts:Date.now(), src:'app', ...data}; S.log.push(e); return e;
 }
@@ -1654,7 +1634,7 @@ function fdbLoad(){
 }
 function fdbFood(line, gen){
   const a = line.split('\t'), n = i => a[i] === '' || a[i] == null ? null : +a[i];
-  return {id:gen ? 'ch:' + normTxt(a[1]).replace(/ /g, '-') : 'off:' + a[0], code:gen ? null : a[0], name:a[1], brand:a[2] || '', per100:{kcal:n(3) || 0, p:n(4) || 0, c:n(5) || 0, f:n(6) || 0, sugar:n(7), fiber:n(8), salt:n(9)}, serving:n(10) ? {g:n(10), label:a[11] || 'Portion'} : null, ns:a[12] || null, nova:a[13] ? +a[13] : null, src:gen ? 'ch' : 'off', db:true, generic:!!gen};
+  return {id:gen ? (a[0] ? 'bls:' + a[0] : 'ch:' + normTxt(a[1]).replace(/ /g, '-')) : 'off:' + a[0], code:gen ? null : a[0], name:a[1], brand:a[2] || '', per100:{kcal:n(3) || 0, p:n(4) || 0, c:n(5) || 0, f:n(6) || 0, sugar:n(7), fiber:n(8), salt:n(9)}, serving:n(10) ? {g:n(10), label:a[11] || 'Portion'} : null, ns:a[12] || null, nova:a[13] ? +a[13] : null, src:gen ? (a[0] ? 'bls' : 'ch') : 'off', db:true, generic:!!gen};
 }
 function fdbSearch(q, max = 40){
   if(FDB.state !== 'ready') return [];
@@ -1682,11 +1662,11 @@ function fdbBarcode(code){
 function fdbSheet(){
   const m = FDB.meta;
   openSheet(`<h2>📦 Lebensmittel-Datenbank</h2>
-    <p class="muted" style="margin-top:0">Alle Produkte aus Open Food Facts, die in Deutschland, Österreich und der Schweiz verkauft werden, plus Grundnahrungsmittel aus der Schweizer Nährwertdatenbank. Einmal laden – danach funktionieren Suche und Barcode-Scan <b>ohne Internet</b> und sofort.</p>
+    <p class="muted" style="margin-top:0">Alle Produkte aus Open Food Facts, die in Deutschland, Österreich und der Schweiz verkauft werden, plus Grundnahrungsmittel aus dem Bundeslebensmittelschlüssel (BLS) und der Schweizer Nährwertdatenbank. Einmal laden – danach funktionieren Suche und Barcode-Scan <b>ohne Internet</b> und sofort.</p>
     ${m ? `<div class="kv"><div><span>Produkte</span><b>${de(m.count)}</b><span>+ ${de(m.genericCount || 0)} Grundnahrungsmittel</span></div><div><span>Stand</span><b>${esc(m.date)}</b><span>${FDB.update ? '<b style="color:var(--acc)">Update verfügbar</b>' : FDB.state === 'ready' ? 'geladen ✓' : 'auf dem Handy'}</span></div></div>` : '<div class="hint">📶 <span>Download ca. 15–25 MB – am besten im WLAN.</span></div>'}
     <div id="fdb-prog" style="display:none"><div class="pbar"><i id="fdb-bar" style="width:0"></i></div><div class="muted" id="fdb-st"></div></div>
     <div class="btns"><button class="btn pri" id="fdb-go">${m ? '↻ Aktualisieren' : '⬇️ Jetzt laden'}</button>${m ? '<button class="btn del" id="fdb-del">Entfernen</button>' : ''}</div>
-    <p class="muted" style="font-size:11px;margin-top:12px">Quellen: Open Food Facts (Open Database License, openfoodfacts.org) · Schweizer Nährwertdatenbank (BLV, naehrwertdaten.ch). Die Datenbank wird jede Woche automatisch neu gebaut.</p>`);
+    <p class="muted" style="font-size:11px;margin-top:12px">Quellen: Open Food Facts (Open Database License, openfoodfacts.org) · Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0 · Schweizer Nährwertdatenbank (BLV, naehrwertdaten.ch). Die Datenbank wird jede Woche automatisch neu gebaut.</p>`);
   $('#fdb-go').onclick = async () => {
     const btn = $('#fdb-go'); if(btn.dataset.run) return; btn.dataset.run = 1; btn.textContent = '⏳ Lädt…'; $('#fdb-prog').style.display = '';
     try{
@@ -1768,6 +1748,84 @@ function sleepFoodLink(){
 }
 function vo2Series(){ const by = {}; Object.values(S.g.vo2 || {}).forEach(x => { const k = x.date; if(!by[k] || x.sport === 'generic' || x.sport === 'running') by[k] = x; }); return Object.values(by).sort((a, b) => a.date.localeCompare(b.date)); }
 
+/* ================= Garmin: Auswertung der Antworten (Vordergrund & Hintergrund) ================= */
+const G_JOBS = [ // Hintergrund-Abgleich: {T}=heute, {A}=vor 2 Tagen, {A7}=vor 7 Tagen, {A30}=vor 30 Tagen
+  ['daily', '/usersummary-service/v2/dailysummaries?startDate={A}&endDate={T}'],
+  ['sleep', '/sleep-service/sleep/dailySleepSummariesByDate?startDate={A}&endDate={T}'],
+  ['hrv', '/hrv-service/hrv/daily/{A}/{T}'],
+  ['hyd', '/usersummary-service/stats/hydration/daily/{A}/{T}'],
+  ['weight', '/weight-service/weight/all/{A30}/{T}'],
+  ['vo2', '/metrics-service/metrics/maxmet/daily/{A7}/{T}'],
+  ['acts', '/activitylist-service/activities/search/activities?start=0&limit=20&startDate={A7}&endDate={T}'],
+];
+const G_APPLY = {
+  daily(r){ arr(r).forEach(d => { const ds = d.calendarDate; if(!ds) return; S.g.days[ds] = {steps:dig(d, 'movement', 'steps', 'value') ?? null, stepGoal:dig(d, 'movement', 'steps', 'goal') ?? null, dist:dig(d, 'movement', 'steps', 'distanceInMeters') ?? null, total:dig(d, 'calories', 'burnedTotal') ?? null, active:dig(d, 'calories', 'burnedActive') ?? null, resting:dig(d, 'calories', 'burnedResting') ?? null, rhr:dig(d, 'heartRate', 'restingValue') ?? null, stress:dig(d, 'stress', 'avgLevel') ?? null, bbMax:dig(d, 'bodyBattery', 'maxValue') ?? null, bbMin:dig(d, 'bodyBattery', 'minValue') ?? null, im:(dig(d, 'intensityMinutes', 'moderate') || 0) + 2 * (dig(d, 'intensityMinutes', 'vigorous') || 0), imGoal:dig(d, 'intensityMinutes', 'goal') ?? null}; }); },
+  sleep(r){ arr(r).forEach(n => { if(n.calendarDate && n.sleepTimeSeconds) S.g.sleep[n.calendarDate] = {sec:n.sleepTimeSeconds, deep:n.deepSleepSeconds ?? null, light:n.lightSleepSeconds ?? null, rem:n.remSleepSeconds ?? null, awake:n.awakeSleepSeconds ?? null, score:dig(n, 'sleepScores', 'overall', 'value') ?? null, need:dig(n, 'sleepNeed', 'actual') ?? null}; }); },
+  hrv(r){ S.g.hrv = S.g.hrv || {}; ((r && r.hrvSummaries) || arr(r)).forEach(h => { if(h.calendarDate) S.g.hrv[h.calendarDate] = {last:h.lastNightAvg ?? null, week:h.weeklyAvg ?? null, status:h.status || '', lo:dig(h, 'baseline', 'balancedLow') ?? null, hi:dig(h, 'baseline', 'balancedUpper') ?? null}; }); },
+  hyd(r){ S.g.hyd = S.g.hyd || {}; arr(r).forEach(x => { const ds = x.calendarDate; if(!ds) return; const ml = x.valueInML ?? x.intakeInML ?? x.value ?? null, goal = x.goalInML ?? x.goal ?? null, sweat = x.sweatLossInML ?? x.sweatLoss ?? null; S.g.hyd[ds] = {ml:ml != null ? +ml : null, goal:goal != null ? +goal : null, sweat:sweat != null ? +sweat : null}; }); },
+  weight(r){ let n = 0; arr(r).forEach(x => { let w = x.weight; if(!w) return; if(w > 500) w = w / 1000; const ds = x.calendarDate || (x.date ? ymd(new Date(x.date)) : null); if(!ds) return; const id = 'g' + (x.samplePk || ds + '-' + w); if(S.weights.some(y => y.id === id)) return; S.weights.push({id, date:ds, kg:r1(w), fat:x.bodyFat || null, src:'garmin', ts:x.date || 0}); n++; }); if(n) saveWeights(); },
+  vo2(r){ S.g.vo2 = S.g.vo2 || {}; arr(r).forEach(rec => { const add = (v, sport) => { const val = v.vo2MaxPreciseValue ?? v.vo2MaxValue; if(typeof val === 'number' && v.calendarDate) S.g.vo2[v.calendarDate + '|' + sport] = {date:v.calendarDate, v:Math.round(val * 10) / 10, sport}; }; if(rec && rec.calendarDate) add(rec, rec.sport || 'generic'); Object.entries(rec || {}).forEach(([k, v]) => { if(v && typeof v === 'object' && !Array.isArray(v)) add(v, k); }); }); },
+  fage(r){ if(r && (r.fitnessAge || r.chronologicalAge)) S.g.fage = {fa:r.fitnessAge ?? null, ca:r.chronologicalAge ?? null, ach:r.achievableFitnessAge ?? null, prev:r.previousFitnessAge ?? null, date:todayStr()}; },
+  acts(r){ const m = new Map(S.g.acts.map(a => [a.id, a])); arr(r).forEach(a => m.set(a.activityId, {id:a.activityId, name:a.activityName || 'Aktivität', type:dig(a, 'activityType', 'typeKey') || (typeof a.activityType === 'string' ? a.activityType : ''), start:a.startTimeLocal || '', dur:a.duration || 0, dist:a.distance || 0, kcal:a.calories || 0, hr:a.averageHR || null, maxHr:a.maxHR || null, steps:a.steps || null, elev:a.elevationGain || null, spd:a.averageSpeed || null, ae:a.aerobicTrainingEffect ?? null, an:a.anaerobicTrainingEffect ?? null, load:a.activityTrainingLoad ? Math.round(a.activityTrainingLoad) : null, vo2:a.vO2MaxValue || null, z:[1, 2, 3, 4, 5].map(i => a['hrTimeInZone_' + i] || 0)})); S.g.acts = [...m.values()].sort((a, b) => String(b.start).localeCompare(String(a.start))).slice(0, 200); },
+};
+/* Hintergrund-Abgleich (Android erledigt das auch nachts bei geschlossener App) */
+function syncGarminBg(){
+  const B = NATIVE ? plug('FitBridge') : null; if(!B || !B.setGarmin) return;
+  B.setGarmin({key:S.g.key || '', enabled:gActive() && S.cfg.gBg !== false, hours:3, jobs:G_JOBS.map(([k, p]) => ({k, p}))}).catch(() => {});
+}
+async function importGarminBg(){
+  const B = NATIVE ? plug('FitBridge') : null; if(!B || !B.getGarminBg || !gActive()) return false;
+  try{
+    const r = await B.getGarminBg(), d = r && r.data;
+    if(r && r.err && !S.g.err){ S.g.err = r.err; saveG(); }
+    if(!d || !d.ts || d.ts <= (S.g.bgTs || 0)) return false;
+    let n = 0; Object.entries(d.res || {}).forEach(([k, body]) => { try{ if(body && G_APPLY[k]){ G_APPLY[k](JSON.parse(body)); n++; } }catch(e){} });
+    S.g.bgTs = d.ts; if(n && d.ts > (S.g.last || 0)){ S.g.last = d.ts; S.g.lastBg = true; S.g.err = ''; }
+    saveG(); return n > 0;
+  }catch(e){ return false; }
+}
+
+/* ================= Schritte vom Handy (Sensor) ================= */
+function stepsOf(ds){
+  const g = S.g.days[ds], gv = g && g.steps != null ? g.steps : null, pv = S.cfg.phoneSteps && S.psteps[ds] != null ? S.psteps[ds] : null;
+  if(gv == null && pv == null) return null;
+  if(pv != null && (gv == null || pv > gv)) return {v:pv, src:'phone', goal:(g && g.stepGoal) || 10000};
+  return {v:gv, src:'garmin', goal:(g && g.stepGoal) || 10000};
+}
+async function loadPhoneSteps(){
+  if(!S.cfg.phoneSteps) return; const B = NATIVE ? plug('FitBridge') : null; if(!B || !B.stepsGet) return;
+  try{ const r = await B.stepsGet(); if(r && r.days){ Object.entries(r.days).forEach(([d, v]) => { S.psteps[d] = +v || 0; }); store('fx_psteps', S.psteps); } }catch(e){}
+}
+async function togglePhoneSteps(on){
+  const B = NATIVE ? plug('FitBridge') : null;
+  if(!B || !B.stepsEnable){ toast('Schritte zählen geht nur in der Android-App (ab Version mit Schrittzähler)'); return false; }
+  if(!on){ try{ await B.stepsDisable(); }catch(e){} S.cfg.phoneSteps = false; saveCfg(); renderAll(); toast('Handy-Schrittzähler aus'); return true; }
+  try{ await B.stepsEnable(); S.cfg.phoneSteps = true; saveCfg(); await loadPhoneSteps(); renderAll(); toast('👟 Handy zählt ab jetzt deine Schritte'); return true; }
+  catch(e){ toast(e && e.message ? e.message : 'Schrittzähler nicht verfügbar'); return false; }
+}
+const stepsCardHtml = () => {
+  const t = todayStr(), s = stepsOf(t), week = Array.from({length:7}, (_, i) => addDays(t, i - 6));
+  const items = week.map(ds => { const x = stepsOf(ds); return {v:x ? x.v : 0, l:WD[parse(ds).getDay()], cur:ds === t, cls:x && x.v >= x.goal ? 'ok' : ''}; });
+  const vals = week.map(stepsOf).filter(Boolean).map(x => x.v), avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
+  return `<div class="card"><div class="muted">👟 Schritte heute (Handy)</div><div style="display:flex;align-items:baseline;gap:8px"><div class="big">${de(s ? s.v : 0)}</div><span class="muted">/ ${de(s ? s.goal : 10000)}</span></div>
+    <div class="prog" style="height:10px"><i style="width:${Math.min(100, (s ? s.v : 0) / (s ? s.goal : 10000) * 100)}%"></i></div>${barsHtml(items)}<div class="muted" style="font-size:11px">Ø ${de(avg)} Schritte in 7 Tagen · gezählt, solange du das Handy dabeihast</div></div>`;
+};
+
+/* ================= „Nur Kalorien“ als Lebensmittel merken ================= */
+function keepQuickFood(e){
+  if(!e || !e.quick || !e.name || /^schnell eingetragen$/i.test(e.name) || e.src === 'yazio') return null;
+  const id = e.qfood || 'own:q-' + normTxt(e.name).replace(/ /g, '-');
+  const old = S.foods[id] || {};
+  S.foods[id] = Object.assign(old, {id, name:e.name, brand:'', per100:{kcal:e.kcal || 0, p:e.p || 0, c:e.c || 0, f:e.f || 0}, serving:{g:100, label:'1 Portion'}, unit:'g', own:true, src:'own', portionOnly:true, uses:(old.uses || 0) + (old.id ? 0 : 1), last:Date.now()});
+  e.qfood = id; return S.foods[id];
+}
+function migrateQuickFoods(){
+  if(store('fx_qmig')) return;
+  const seen = {}; S.log.filter(e => e.quick && e.name && !/^schnell eingetragen$/i.test(e.name) && e.src !== 'yazio' && !/^rezept\(e\) aus yazio$/i.test(e.name)).sort((a, b) => (a.ts || 0) - (b.ts || 0)).forEach(e => { seen[normTxt(e.name)] = e; });
+  Object.values(seen).forEach(e => keepQuickFood(e));
+  store('fx_qmig', 1); saveFoods();
+}
+
 /* ================= Navigation ================= */
 function showView(v){
   S.view = v; if(!S.day) S.day = todayStr();
@@ -1781,7 +1839,7 @@ $('#fab').onclick = () => { if(S.view === 'body') weightSheet(); else if(S.view 
 function renderAll(){ const sc = ($('#v-' + S.view) || {}).scrollTop || 0; showView(S.view); const sec = $('#v-' + S.view); if(sec) sec.scrollTop = sc; }
 if(NATIVE){
   try{ plug('App').addListener('backButton', () => { if($('#sheet').classList.contains('on')) closeSheet(); else if(S.view !== 'home') showView('home'); else plug('App').exitApp(); }); }catch(e){}
-  try{ plug('App').addListener('resume', () => { if(S.day < todayStr() && S.view === 'home' && !$('#sheet').classList.contains('on')) S.day = todayStr(); renderAll(); updateWidget(); if(Date.now() - (S.g.last || 0) > 30 * 60e3) garminSync(false); }); }catch(e){}
+  try{ plug('App').addListener('resume', () => { if(S.day < todayStr() && S.view === 'home' && !$('#sheet').classList.contains('on')) S.day = todayStr(); renderAll(); updateWidget(); (async () => { const a = await importGarminBg(); await loadPhoneSteps(); if(a || S.cfg.phoneSteps) renderAll(); if(Date.now() - (S.g.last || 0) > 30 * 60e3) garminSync(false); })(); }); }catch(e){}
   try{ const A = plug('App'); A.getLaunchUrl().then(r => r && r.url && setTimeout(() => openDeepLink(r.url), 400)).catch(() => {}); A.addListener('appUrlOpen', e => openDeepLink(e.url)); }catch(e){}
 }
 
@@ -1795,6 +1853,7 @@ $('#gear').onclick = () => {
     <div class="set-row"><div>⏱️ Intervallfasten<div class="muted">Plan ${planName(S.fast.plan || 16)}${S.cfg.showFast ? '' : ' · Karte ausgeblendet'}</div></div><button class="chip" id="s-fast">Einstellen</button></div>
     <h3>Verbindungen</h3>
     <div class="set-row"><div>⌚ Garmin<div class="muted">${gActive() ? (S.g.err ? 'Problem – antippen' : 'verbunden') : 'nicht verbunden'}</div></div><button class="chip" id="s-g">${gActive() ? 'Verwalten' : 'Verbinden'}</button></div>
+    <div class="sw"><div>👟 Schritte mit dem Handy zählen<div class="muted">${gActive() ? 'Ersatz, wenn die Uhr nicht dran war' : 'über den Schrittzähler-Sensor'}</div></div><button class="tog${c.phoneSteps ? ' on' : ''}" id="s-steps"></button></div>
     <div class="set-row"><div>🍏 Yazio<div class="muted">Tagebuch & Gewicht übernehmen</div></div><button class="chip" id="s-yz">Importieren</button></div>
     <div class="set-row"><div>📦 Lebensmittel-Datenbank<div class="muted">${FDB.meta ? `${de(FDB.meta.count)} Produkte · Stand ${esc(FDB.meta.date)}${FDB.update ? ' · <b style="color:var(--acc)">Update verfügbar</b>' : ''}` : 'offline suchen & scannen'}</div></div><button class="chip" id="s-fdb">${FDB.meta ? 'Verwalten' : 'Laden'}</button></div>
     <h3>Erinnerungen</h3>
@@ -1812,7 +1871,7 @@ $('#gear').onclick = () => {
     <p class="muted" style="font-size:12px;margin-top:12px">🔒 Alle Daten bleiben auf deinem Handy (plus Sicherung in <i>Dokumente/Fitness-Multiversum</i>). Lebensmittel-Suche über Open Food Facts, Aktivität über die offizielle Garmin Personal API.<br>Die Kalorien-Ziele sind Richtwerte, keine medizinische Beratung.</p>`);
   const grab = () => { c.name = $('#s-name').value.trim(); c.mealTimes = {breakfast:$('#s-tb').value || '09:30', lunch:$('#s-tl').value || '13:30', dinner:$('#s-td').value || '19:30'}; c.weighAt = $('#s-tw').value || '07:30'; c.glass = Math.max(50, parseInt($('#s-glass').value, 10) || 250); saveCfg(); renderAll(); };
   ['#s-name', '#s-tb', '#s-tl', '#s-td', '#s-tw', '#s-glass'].forEach(s => $(s).onchange = grab);
-  $('#s-goal').onclick = goalSheet; $('#s-foods').onclick = myFoodsSheet; $('#s-dish').onclick = () => dishesSheet(mealForNow()); $('#s-ch').onclick = challengeSheet; $('#s-fast').onclick = fastSheet; $('#s-g').onclick = garminSheet; $('#s-yz').onclick = yazioSheet; $('#s-fdb').onclick = fdbSheet;
+  $('#s-goal').onclick = goalSheet; $('#s-foods').onclick = myFoodsSheet; $('#s-dish').onclick = () => dishesSheet(mealForNow()); $('#s-ch').onclick = challengeSheet; $('#s-fast').onclick = fastSheet; $('#s-g').onclick = garminSheet; $('#s-yz').onclick = yazioSheet; $('#s-steps').onclick = async e => { const b = e.currentTarget, want = !c.phoneSteps; if(await togglePhoneSteps(want)) b.classList.toggle('on', !!S.cfg.phoneSteps); }; $('#s-fdb').onclick = fdbSheet;
   $('#s-not').onclick = async e => { c.notify = !c.notify; e.currentTarget.classList.toggle('on', c.notify); if(c.notify) await askNotify(true); saveCfg(); renderNotifyInfo(); };
   [['#s-meal', 'mealRemind'], ['#s-weigh', 'weighRemind'], ['#s-water', 'waterRemind']].forEach(([id, k]) => $(id).onclick = e => { c[k] = !c[k]; e.currentTarget.classList.toggle('on', c[k]); saveCfg(); if(c[k]) askNotify(false); });
   $('#s-bkn').onclick = () => writeBackup(true);
@@ -1968,13 +2027,14 @@ if(NATIVE){ try{ plug('LocalNotifications').addListener('localNotificationAction
 S.day = todayStr();
 showView('home');
 if(!S.prof) setTimeout(goalSheet, 500);
+migrateQuickFoods();
 badgeCheck();
 setTimeout(fdbCheckUpdate, 8000);
 // App ist fehlerfrei gestartet -> Update behalten (sonst springt sie automatisch auf die vorige Version zurück)
 if(hasOta()) plug('CapacitorUpdater').notifyAppReady().catch(() => {});
 // Nach längerer Pause (App im Hintergrund) erneut nach Updates schauen
 { let _lastUpd = Date.now(); document.addEventListener('visibilitychange', () => { if(!document.hidden && Date.now() - _lastUpd > 30 * 60000){ _lastUpd = Date.now(); checkUpdate(false); } }); }
-if(NATIVE){ askNotify(false); scheduleReminders(); setTimeout(() => checkUpdate(false), 1500); if(gActive() && Date.now() - (S.g.last || 0) > 30 * 60e3) setTimeout(() => garminSync(false), 1200); if(!store('fx_lastbk') || Date.now() - store('fx_lastbk') > 864e5) setTimeout(() => writeBackup(false), 4000); }
+if(NATIVE){ askNotify(false); scheduleReminders(); setTimeout(() => checkUpdate(false), 1500); syncGarminBg(); setTimeout(async () => { const a = await importGarminBg(); await loadPhoneSteps(); if(a || S.cfg.phoneSteps) renderAll(); if(gActive() && Date.now() - (S.g.last || 0) > 30 * 60e3) garminSync(false); }, 900); if(!store('fx_lastbk') || Date.now() - store('fx_lastbk') > 864e5) setTimeout(() => writeBackup(false), 4000); }
 </script>
 </body>
 </html>

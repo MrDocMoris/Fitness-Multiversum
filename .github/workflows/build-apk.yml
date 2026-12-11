@@ -67,8 +67,8 @@ jobs:
           npx cap add android
           # Berechtigungen: Kamera (Barcode), Erinnerungen (genaue Uhrzeit) und Sicherung in "Dokumente" (ältere Android-Versionen)
           M=android/app/src/main/AndroidManifest.xml
-          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n    <application android:requestLegacyExternalStorage="true"#' $M
-          grep -q SCHEDULE_EXACT_ALARM $M && grep -q permission.CAMERA $M && grep -q requestLegacyExternalStorage $M
+          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />\n    <uses-feature android:name="android.hardware.sensor.stepcounter" android:required="false" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n    <application android:requestLegacyExternalStorage="true"#' $M
+          grep -q SCHEDULE_EXACT_ALARM $M && grep -q permission.CAMERA $M && grep -q ACTIVITY_RECOGNITION $M && grep -q requestLegacyExternalStorage $M
           # Widget, Texterkennung (ML Kit) und Link fitm:// zum Öffnen aus dem Widget
           sed -i 's#</application>#    <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="ocr" />\n        <receiver android:name=".FitWidget" android:exported="true" android:label="Fitness-Multiversum"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/fit_widget_info" /></receiver>\n    </application>#' $M
           sed -i '0,/<\/activity>/s#</activity>#    <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="fitm" /></intent-filter>\n        </activity>#' $M
@@ -116,6 +116,8 @@ jobs:
           dependencies {
               // Texterkennung: Modell kommt über die Google-Play-Dienste (hält die APK klein)
               implementation 'com.google.android.gms:play-services-mlkit-text-recognition:19.0.1'
+              // Hintergrund-Aufgaben: Garmin-Abgleich nachts, Schrittzähler
+              implementation 'androidx.work:work-runtime:2.9.1'
           }
           GRADLE
 

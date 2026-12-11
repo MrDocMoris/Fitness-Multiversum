@@ -10,8 +10,11 @@ Deine eigene Ernährungs- und Fitness-App, ähnlich wie Yazio, aber nur für dic
 - **Eigene Lebensmittel** mit Nährwerten, Portion und Barcode
 - **Ziele**: Kalorienbedarf nach Mifflin-St Jeor (Geschlecht, Alter, Größe, Gewicht, Aktivität), Ziel abnehmen/halten/zunehmen, Nährstoff-Verteilung, voraussichtliches Datum fürs Zielgewicht, Kalorienziel auf Wunsch auch manuell
 - **Körper**: Gewicht mit Verlauf (30 Tage bis alles), Zielgewicht-Fortschritt, BMI, Körperfett
-- **Große Lebensmittel-Datenbank (offline)**: bis zu 300.000 Produkte aus Open Food Facts (Deutschland, Österreich, Schweiz) plus Grundnahrungsmittel aus der Schweizer Nährwertdatenbank. Einmal laden, danach funktionieren Suche und Barcode-Scan ohne Internet. Wird jede Woche automatisch neu gebaut (`tools/build_food_db.py`, Zweig `daten`). Mit Nutri-Score
+- **Große Lebensmittel-Datenbank (offline)**: bis zu 300.000 Produkte aus Open Food Facts (Deutschland, Österreich, Schweiz) plus Grundnahrungsmittel aus dem Bundeslebensmittelschlüssel (BLS 4.0, Max Rubner-Institut) und der Schweizer Nährwertdatenbank. Einmal laden, danach funktionieren Suche und Barcode-Scan ohne Internet. Wird jede Woche automatisch neu gebaut (`tools/build_food_db.py`, Zweig `daten`). Mit Nutri-Score
 - **Morgen-Check**: Erholungswert aus Schlaf, nächtlicher HRV, Body Battery und Ruhepuls, mit Trainingsempfehlung und 14-Tage-Verlauf
+- **Garmin im Hintergrund**: Android holt die Garmin-Daten alle 3 Stunden, auch nachts bei geschlossener App. Morgens ist alles da
+- **Schritte vom Handy**: Der Schrittzähler-Sensor zählt mit, auch bei geschlossener App. Ersatz, wenn die Uhr nicht dran war
+- **„Nur Kalorien“ merken**: schnell eingetragene Mahlzeiten (z. B. Dönerteller) werden als Lebensmittel gespeichert und tauchen in der Suche auf
 - **Garmin-Extras**: Trinkmenge aus Garmin und Schweißverlust aufs Wasser-Ziel, Intensitätsminuten als Wochenziel mit Serie, Aktivitätsdetails (Puls-Zonen, Trainingseffekt, Tempo, Höhenmeter), VO2max-Verlauf und Fitnessalter, Schlafphasen über 14 Nächte samt Zusammenhang Schlaf ↔ Essen, Ruhepuls- und HRV-Trend
 - **Garmin** (offizielle Personal API): Schritte, Aktiv- und Gesamtkalorien, Ruhepuls, Body Battery, Stress, Schlaf, Gewicht (Garmin-Waage) und Aktivitäten. Sport-Kalorien werden dem Tagesziel gutgeschrieben (0/50/100 %). Automatischer Abgleich beim Öffnen (höchstens alle 30 Minuten)
 - **Yazio-Import**: Ernährungstagebuch (Lebensmittel, Mengen, Mahlzeiten) und Gewicht aus Yazio übernehmen, bis zu 2 Jahre zurück; doppelte Einträge werden übersprungen

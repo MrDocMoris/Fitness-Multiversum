@@ -3,6 +3,7 @@
 
 Quellen:
   * Open Food Facts (ODbL) – alle Produkte, die in Deutschland, Österreich oder der Schweiz verkauft werden
+  * Bundeslebensmittelschlüssel BLS 4.0 (Max Rubner-Institut, kostenfrei, auch für Apps) – Grundnahrungsmittel
   * Schweizer Nährwertdatenbank (BLV, Quellenangabe erforderlich) – Grundnahrungsmittel
 
 Ausgabe (Ordner out/):
@@ -15,6 +16,8 @@ Aufruf: build_food_db.py [--off DATEI_ODER_URL] [--ch DATEI_ODER_URL] [--max N]
 import argparse, csv, gzip, io, json, os, re, sys, time, urllib.request
 
 OFF_URL = 'https://static.openfoodfacts.org/data/en.openfoodfacts.org.products.csv.gz'
+BLS_URLS = os.environ.get('BLS_URL', '').split() + ['https://blsdb.de/assets/uploads/BLS_4_0_Daten_2025_DE.xlsx', 'https://www.blsdb.de/assets/uploads/BLS_4_0_Daten_2025_DE.xlsx']
+BLS_PAGES = ['https://blsdb.de/faq', 'https://blsdb.de/bls', 'https://blsdb.de/']
 CH_URL = 'https://naehrwertdaten.ch/wp-content/uploads/2023/08/Schweizer_Nahrwertdatenbank.xlsx'
 COUNTRIES = ('en:germany', 'en:austria', 'en:switzerland')
 COLS = ['code', 'name', 'brand', 'kcal', 'p', 'c', 'f', 'sugar', 'fiber', 'salt', 'sg', 'sl', 'ns', 'nova', 'rank']
@@ -144,9 +147,88 @@ def read_ch(src):
     print(f'Schweizer Nährwertdatenbank: {len(out):,} Lebensmittel', flush=True)
     return out
 
+def find_bls():
+    """Sucht die BLS-Datei: erst bekannte Adressen, dann Links auf den Seiten von blsdb.de."""
+    cands = list(BLS_URLS)
+    for page in BLS_PAGES:
+        try:
+            html = opener(page).read().decode('utf-8', 'replace')
+            for m in re.finditer(r'href=["\']([^"\']+?\.(?:xlsx|zip))["\']', html, re.I):
+                u = m.group(1)
+                if not u.startswith('http'): u = 'https://blsdb.de/' + u.lstrip('/')
+                if re.search(r'daten|data', u, re.I) and 'mapping' not in u.lower() and u not in cands: cands.append(u)
+        except Exception as e:
+            print('  Seite nicht lesbar:', page, e)
+    for u in cands:
+        try:
+            data = opener(u).read()
+            if data[:2] == b'PK' and len(data) > 3000:
+                print('BLS gefunden:', u, len(data), 'Bytes'); return u, data
+            print('  keine Excel-Datei:', u)
+        except Exception as e:
+            print('  nicht ladbar:', u, e)
+    return None, None
+
+def read_bls():
+    try:
+        import openpyxl, zipfile
+    except ImportError:
+        return []
+    url, data = find_bls()
+    if not data: print('BLS nicht gefunden – übersprungen'); return []
+    if url.lower().endswith('.zip'):
+        z = zipfile.ZipFile(io.BytesIO(data)); n = [x for x in z.namelist() if x.lower().endswith('.xlsx') and 'daten' in x.lower()] or [x for x in z.namelist() if x.lower().endswith('.xlsx')]
+        data = z.read(n[0])
+    wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+    ws = max(wb.worksheets, key=lambda w: (w.max_row or 0))
+    it = ws.iter_rows(values_only=True)
+    head = None
+    for _ in range(10):
+        r = next(it)
+        cells = [str(x or '') for x in r]
+        if sum(1 for x in cells if x) > 20: head = cells; break
+    if not head: raise RuntimeError('BLS-Kopfzeile nicht gefunden')
+    low = [h.lower() for h in head]
+    bad = ('herkunft', 'referenz', 'quelle', 'origin', 'reference', 'source')
+    def col(pat, excl=None):
+        for i, h in enumerate(head):
+            hl = low[i]
+            if any(b in hl for b in bad): continue
+            if excl and re.search(excl, h, re.I): continue
+            if re.search(pat, h, re.I): return i
+        return None
+    ci = {
+        'code': 0, 'name': 1,
+        'kcal': col(r'\bENERCC\b|kcal'),
+        'kj': col(r'\bENERCJ\b|\bkj\b'),
+        'p': col(r'\bPROT\w*\b|protein|eiwei', r'faktor|factor'),
+        'f': col(r'^\s*FAT\b|\bFAT\s|^fett\b|fett,? ?(gesamt|total)', r'säure|saeure|acid|FAT[A-Z]'),
+        'c': col(r'^\s*CHO\b|\bCHO\s|kohlenhydrat', r'faktor|factor'),
+        'sugar': col(r'\bSUGAR\b|zucker\s*\(?gesamt|^zucker|sugars?, total'),
+        'fiber': col(r'\bFIBT\b|ballaststoffe.*gesamt|^ballaststoff'),
+        'salt': col(r'\bNACL\b|\bsalz\b|kochsalz'),
+    }
+    print('BLS-Spalten:', {k: (v, head[v][:40] if v is not None else None) for k, v in ci.items()}, flush=True)
+    if ci['kcal'] is None and ci['kj'] is None: raise RuntimeError('BLS: keine Energie-Spalte')
+    out = []
+    for r in it:
+        if not r or len(r) < 3: continue
+        code = clean(r[0], 12); name = clean(r[1])
+        if not code or len(name) < 2: continue
+        v = lambda k: num(r[ci[k]]) if ci[k] is not None and ci[k] < len(r) else None
+        kcal = v('kcal')
+        if kcal is None and v('kj') is not None: kcal = v('kj') / 4.184
+        if kcal is None: continue
+        out.append([code, name, '', fmt(kcal, 0), fmt(v('p') or 0), fmt(v('c') or 0), fmt(v('f') or 0), fmt(v('sugar')), fmt(v('fiber')), fmt(v('salt'), 2), '', '', '', '', str(len(out))])
+    print(f'BLS: {len(out):,} Lebensmittel', flush=True)
+    return out
+
 def write_gz(path, rows):
     with gzip.open(path, 'wt', encoding='utf-8', compresslevel=9) as f:
         for r in rows: f.write('\t'.join(r) + '\n')
+
+def main_bls_only():
+    print(len(read_bls()))
 
 def main():
     ap = argparse.ArgumentParser()
@@ -156,11 +238,22 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     meta = {'date': time.strftime('%Y-%m-%d'), 'cols': COLS, 'parts': [], 'count': 0, 'generic': None, 'genericCount': 0,
             'sources': ['Open Food Facts (ODbL) – openfoodfacts.org', 'Schweizer Nährwertdatenbank (BLV) – naehrwertdaten.ch']}
+    gen = []
+    try:
+        gen = read_bls()
+        if gen: meta['sources'].insert(1, 'Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0')
+    except Exception as e:
+        print('BLS übersprungen:', e, flush=True)
     try:
         ch = read_ch(a.ch)
-        if ch: write_gz(os.path.join(a.out, 'generic.tsv.gz'), ch); meta['generic'] = 'generic.tsv.gz'; meta['genericCount'] = len(ch)
+        if gen:  # doppelte Namen weglassen, BLS hat Vorrang
+            have = {norm(r[1]) for r in gen}; ch = [r for r in ch if norm(r[1]) not in have]
+        gen += ch
     except Exception as e:
         print('Schweizer Datenbank übersprungen:', e, flush=True)
+    if gen:
+        for i, r in enumerate(gen): r[-1] = str(i)
+        write_gz(os.path.join(a.out, 'generic.tsv.gz'), gen); meta['generic'] = 'generic.tsv.gz'; meta['genericCount'] = len(gen)
     rows = read_off(a.off, a.max)
     for i in range(0, len(rows), PART_LINES):
         fn = f'foods-{i // PART_LINES + 1}.tsv.gz'
