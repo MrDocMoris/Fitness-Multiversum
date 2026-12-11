@@ -1,0 +1,43 @@
+{
+ "date": "2026-12-11",
+ "cols": [
+  "code",
+  "name",
+  "brand",
+  "kcal",
+  "p",
+  "c",
+  "f",
+  "sugar",
+  "fiber",
+  "salt",
+  "sg",
+  "sl",
+  "ns",
+  "nova",
+  "rank"
+ ],
+ "parts": [
+  {
+   "file": "foods-1.tsv.gz",
+   "bytes": 4386652
+  },
+  {
+   "file": "foods-2.tsv.gz",
+   "bytes": 4303616
+  },
+  {
+   "file": "foods-3.tsv.gz",
+   "bytes": 2193487
+  }
+ ],
+ "count": 300000,
+ "generic": "generic.tsv.gz",
+ "genericCount": 8119,
+ "sources": [
+  "Open Food Facts (ODbL) – openfoodfacts.org",
+  "Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0",
+  "Schweizer Nährwertdatenbank (BLV) – naehrwertdaten.ch"
+ ],
+ "bytes": 11092950
+}

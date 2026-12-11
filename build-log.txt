@@ -1,0 +1,62 @@
+  Download-Links: ['https://blsdb.de/download?token=BD7D-LT4T-BULT-0HSE-6Z0Q-I9L1-BPF4-0EQI']
+  https://blsdb.de/download?token=BD7D-LT4T-BULT-0HSE-6Z0Q-I9L1-BPF4-0EQI -> text/html;charset=UTF-8 7551 Bytes
+  https://blsdb.de/assets/uploads/BLS_4_0_2025_DE.zip?token=BD7D-LT4T-BULT-0HSE-6Z0Q-I9L1-BP -> application/zip 14263306 Bytes
+BLS gefunden über https://blsdb.de/assets/uploads/BLS_4_0_2025_DE.zip?token=BD7D-LT4T-BULT-0HSE-6Z0Q-I9L1-BPF4-0EQI
+  ZIP-Inhalt: ['BLS_4_0_2025_DE/', 'BLS_4_0_2025_DE/BLS_4_0_Components_DE_EN.xlsx', 'BLS_4_0_2025_DE/BLS_4_0_Daten_2025_DE.xlsx', 'BLS_4_0_2025_DE/BLS_4_0_Dokumentation_DE.pdf']
+  nehme: BLS_4_0_2025_DE/BLS_4_0_Daten_2025_DE.xlsx
+BLS-Spalten: {'code': (0, 'BLS Code'), 'name': (1, 'Lebensmittelbezeichnung'), 'kcal': (6, 'ENERCC Energie (Kilokalorien) [kcal/100g'), 'kj': (3, 'ENERCJ Energie (Kilojoule) [kJ/100g]'), 'p': (12, 'PROT625 Protein (Nx6,25) [g/100g]'), 'f': (15, 'FAT Fett [g/100g]'), 'c': (18, 'CHO Kohlenhydrate, verfügbar [g/100g]'), 'sugar': (219, 'SUGAR Zucker (Mono- und Disaccharide), g'), 'fiber': (21, 'FIBT Ballaststoffe, gesamt [g/100g]'), 'salt': (120, 'NACL Salz (Natriumchlorid) [g/100g]')}
+BLS: 7,140 Lebensmittel
+Schweizer Nährwertdatenbank: 1,109 Lebensmittel
+  … 500,000 Zeilen gelesen, 25,332 übernommen (22 s)
+  … 1,000,000 Zeilen gelesen, 73,084 übernommen (44 s)
+  … 1,500,000 Zeilen gelesen, 102,346 übernommen (64 s)
+  … 2,000,000 Zeilen gelesen, 152,766 übernommen (83 s)
+  … 2,500,000 Zeilen gelesen, 188,308 übernommen (101 s)
+  … 3,000,000 Zeilen gelesen, 221,804 übernommen (118 s)
+  … 3,500,000 Zeilen gelesen, 249,548 übernommen (134 s)
+  … 4,000,000 Zeilen gelesen, 273,063 übernommen (149 s)
+  … 4,500,000 Zeilen gelesen, 294,311 übernommen (163 s)
+Open Food Facts: 4,954,788 Zeilen, 309,401 passende Produkte (behalte max. 300,000)
+{
+ "date": "2026-12-11",
+ "cols": [
+  "code",
+  "name",
+  "brand",
+  "kcal",
+  "p",
+  "c",
+  "f",
+  "sugar",
+  "fiber",
+  "salt",
+  "sg",
+  "sl",
+  "ns",
+  "nova",
+  "rank"
+ ],
+ "parts": [
+  {
+   "file": "foods-1.tsv.gz",
+   "bytes": 4386652
+  },
+  {
+   "file": "foods-2.tsv.gz",
+   "bytes": 4303616
+  },
+  {
+   "file": "foods-3.tsv.gz",
+   "bytes": 2193487
+  }
+ ],
+ "count": 300000,
+ "generic": "generic.tsv.gz",
+ "genericCount": 8119,
+ "sources": [
+  "Open Food Facts (ODbL) – openfoodfacts.org",
+  "Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0",
+  "Schweizer Nährwertdatenbank (BLV) – naehrwertdaten.ch"
+ ],
+ "bytes": 11092950
+}
