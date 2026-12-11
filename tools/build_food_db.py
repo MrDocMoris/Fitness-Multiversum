@@ -204,8 +204,13 @@ def read_bls():
         return []
     url, data = find_bls()
     if not data: print('BLS nicht gefunden – übersprungen'); return []
-    if url.lower().endswith('.zip'):
-        z = zipfile.ZipFile(io.BytesIO(data)); n = [x for x in z.namelist() if x.lower().endswith('.xlsx') and 'daten' in x.lower()] or [x for x in z.namelist() if x.lower().endswith('.xlsx')]
+    z = zipfile.ZipFile(io.BytesIO(data))
+    names = z.namelist()
+    if '[Content_Types].xml' not in names:  # ZIP-Archiv mit der Excel-Datei darin
+        print('  ZIP-Inhalt:', names, flush=True)
+        n = [x for x in names if x.lower().endswith('.xlsx') and 'daten' in x.lower()] or [x for x in names if x.lower().endswith('.xlsx') and 'mapping' not in x.lower()]
+        if not n: raise RuntimeError('keine Excel-Datei im ZIP')
+        print('  nehme:', n[0], flush=True)
         data = z.read(n[0])
     wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     ws = max(wb.worksheets, key=lambda w: (w.max_row or 0))
