@@ -1,10 +1,10 @@
 {
-  "build": 6,
-  "version": "1.6",
-  "size": 8065615,
-  "apk": "https://github.com/MrDocMoris/Fitness-Multiversum/releases/download/v1.6/Fitness-Multiversum.apk",
-  "web": "https://github.com/MrDocMoris/Fitness-Multiversum/releases/download/v1.6/web.zip",
-  "checksum": "fa91c9a292aabf0d8d6803e78c2f54996b401e9c5037b6467584d36c1b64d80f",
-  "minNative": 6,
-  "notes": "Automatisches Update repariert: Prüfsumme mitschicken"
+  "build": 7,
+  "version": "1.7",
+  "size": 8075442,
+  "apk": "https://github.com/MrDocMoris/Fitness-Multiversum/releases/download/v1.7/Fitness-Multiversum.apk",
+  "web": "https://github.com/MrDocMoris/Fitness-Multiversum/releases/download/v1.7/web.zip",
+  "checksum": "9c090ec8f22530ac2682af637a7e9e565265f3799b3f6d1a5d8f15b325315478",
+  "minNative": 7,
+  "notes": "Garmin im Hintergrund, Handy-Schritte, BLS und „Nur Kalorien“ merken"
 }
