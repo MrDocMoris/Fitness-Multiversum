@@ -33,7 +33,9 @@ jobs:
       - name: Datenbank bauen
         run: |
           pip install --quiet openpyxl
-          python tools/build_food_db.py --out out --max 300000
+          python tools/build_food_db.py --out out --max 300000 2>&1 | tee build-log.txt
+          test -f out/meta.json
+          cp build-log.txt out/build-log.txt
           ls -la out
 
       - name: Im Zweig "daten" veröffentlichen

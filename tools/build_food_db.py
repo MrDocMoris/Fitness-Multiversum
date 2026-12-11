@@ -153,6 +153,7 @@ def find_bls():
     for page in BLS_PAGES:
         try:
             html = opener(page).read().decode('utf-8', 'replace')
+            print('  Seite gelesen:', page, len(html), 'Zeichen; Links:', ', '.join(sorted(set(re.findall(r'href=["\']([^"\']+\.(?:xlsx|zip|csv))', html, re.I))))[:600], flush=True)
             for m in re.finditer(r'href=["\']([^"\']+?\.(?:xlsx|zip))["\']', html, re.I):
                 u = m.group(1)
                 if not u.startswith('http'): u = 'https://blsdb.de/' + u.lstrip('/')
