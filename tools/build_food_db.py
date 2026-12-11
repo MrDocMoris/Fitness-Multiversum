@@ -13,10 +13,10 @@ Ausgabe (Ordner out/):
 
 Aufruf: build_food_db.py [--off DATEI_ODER_URL] [--ch DATEI_ODER_URL] [--max N]
 """
-import argparse, csv, gzip, io, json, os, re, sys, time, urllib.request
+import argparse, csv, gzip, io, json, os, re, sys, time, urllib.parse, urllib.request
 
 OFF_URL = 'https://static.openfoodfacts.org/data/en.openfoodfacts.org.products.csv.gz'
-BLS_URLS = os.environ.get('BLS_URL', '').split() + ['https://blsdb.de/assets/uploads/BLS_4_0_Daten_2025_DE.xlsx', 'https://www.blsdb.de/assets/uploads/BLS_4_0_Daten_2025_DE.xlsx']
+BLS_URLS = os.environ.get('BLS_URL', '').split()
 BLS_PAGES = ['https://blsdb.de/faq', 'https://blsdb.de/bls', 'https://blsdb.de/', 'https://blsdb.de/search']
 CH_URL = 'https://naehrwertdaten.ch/wp-content/uploads/2023/08/Schweizer_Nahrwertdatenbank.xlsx'
 COUNTRIES = ('en:germany', 'en:austria', 'en:switzerland')
@@ -173,7 +173,6 @@ def find_bls():
             if u.startswith(('javascript', '#', 'mailto')): continue
             out.append(urllib.parse.urljoin(base, u))
         return out
-    import urllib.parse
     try:
         body, ct, url = get('https://blsdb.de/search')
         html = body.decode('utf-8', 'replace'); dbg('search.html', body)
