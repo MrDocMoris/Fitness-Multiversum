@@ -1,10 +1,10 @@
 {
-  "build": 8,
-  "version": "1.8",
-  "size": 8076666,
-  "apk": "https://github.com/MrDocMoris/Fitness-Multiversum/releases/download/v1.8/Fitness-Multiversum.apk",
-  "web": "https://github.com/MrDocMoris/Fitness-Multiversum/releases/download/v1.8/web.zip",
-  "checksum": "23401a7bd873bc6726a392d87bc6c4a7ecdad7a34b1f6f7fb0d63b723e3c0be7",
+  "build": 9,
+  "version": "1.9",
+  "size": 8080586,
+  "apk": "https://github.com/MrDocMoris/Fitness-Multiversum/releases/download/v1.9/Fitness-Multiversum.apk",
+  "web": "https://github.com/MrDocMoris/Fitness-Multiversum/releases/download/v1.9/web.zip",
+  "checksum": "7b49a32c47c6f5b8d46fa47209533c26adbfce089a7b8b1b3ecd034f6bf94f51",
   "minNative": 7,
-  "notes": "Runterziehen zum Aktualisieren und Fenster nach unten wegwischen"
+  "notes": "Teller-Foto: Claude erkennt Speisen und schätzt Mengen"
 }
