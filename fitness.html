@@ -486,7 +486,7 @@ function foodSheet(meal, presetQ, opts){
   openSheet(`<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">${opts.back ? '<button class="iconbtn" id="fs-back">←</button>' : ''}<h2 style="margin:0;flex:1">${esc(opts.title || 'Hinzufügen')}</h2></div>
     ${pick ? '' : segHtml('fs-meal', MEALS.map(([k, n, i]) => [k, i + ' ' + n.replace('essen', '')]), meal)}
     <div class="sbox" style="margin-top:8px"><input type="search" id="fq" placeholder="Lebensmittel oder Marke suchen…" enterkeyhint="search" value="${esc(presetQ || '')}"><button id="fscan" aria-label="Barcode scannen">📷</button></div>
-    <div class="chips" style="margin-bottom:10px">${pick ? '' : '<button class="chip" id="f-text">💬 Text / Sprache</button><button class="chip" id="f-dish">🍲 Gerichte</button><button class="chip" id="f-quick">⚡ Nur Kalorien</button>'}<button class="chip" id="f-label">📄 Etikett</button><button class="chip" id="f-own">✏️ Eigenes</button><button class="chip" id="f-on">🌍 Online</button></div>
+    <div class="chips" style="margin-bottom:10px">${pick ? '' : '<button class="chip on" id="f-ai">📸 Teller-Foto</button><button class="chip" id="f-text">💬 Text / Sprache</button><button class="chip" id="f-dish">🍲 Gerichte</button><button class="chip" id="f-quick">⚡ Nur Kalorien</button>'}<button class="chip" id="f-label">📄 Etikett</button><button class="chip" id="f-own">✏️ Eigenes</button><button class="chip" id="f-on">🌍 Online</button></div>
     <div id="fres"></div>`);
   const getMeal = () => (pick ? meal : segVal('fs-meal')) || meal;
   if(!pick) wireSeg('fs-meal');
@@ -527,7 +527,7 @@ function foodSheet(meal, presetQ, opts){
   $('#fscan').onclick = () => scanSheet(getMeal(), opts);
   $('#f-label').onclick = () => labelSheet(getMeal(), {name:$('#fq').value.trim()}, opts);
   $('#f-own').onclick = () => ownFoodSheet(null, {name:$('#fq').value.trim()}, getMeal(), opts);
-  if(!pick){ $('#f-quick').onclick = () => quickSheet(getMeal()); $('#f-text').onclick = () => textSheet(getMeal()); $('#f-dish').onclick = () => dishesSheet(getMeal()); }
+  if(!pick){ $('#f-quick').onclick = () => quickSheet(getMeal()); $('#f-text').onclick = () => textSheet(getMeal()); $('#f-ai').onclick = () => aiPhotoSheet(getMeal()); $('#f-dish').onclick = () => dishesSheet(getMeal()); }
   draw();
   if(FDB.meta && FDB.state !== 'ready') fdbLoad().then(() => { if($('#fq') && $('#fres')) draw(); });
   if(presetQ && presetQ.length > 2 && !searchLocal(presetQ).length && !FDB.meta) online();
@@ -1265,18 +1265,19 @@ let _tx = null;
 function textSheet(meal, keep){
   if(!keep) _tx = {meal:meal || mealForNow(), text:'', items:[]};
   const T = _tx;
-  openSheet(`<h2>💬 Schnell per Text</h2>
+  openSheet(`<h2>${T.img ? '📸 Teller-Foto' : '💬 Schnell per Text'}</h2>
     ${segHtml('tx-meal', MEALS.map(([k, n, i]) => [k, i + ' ' + n.replace('essen', '')]), T.meal)}
+    ${T.img ? `<img src="${T.img}" style="width:100%;max-height:200px;object-fit:cover;border-radius:12px;margin-top:10px">${T.aiNote ? `<div class="muted" style="margin-top:4px">🤖 ${esc(T.aiNote)}</div>` : ''}` : ''}
     <textarea id="tx-in" style="margin-top:10px;min-height:80px" placeholder="z. B. 200 g Hähnchen, 150 g Reis, 1 Apfel, 2 Eier">${esc(T.text)}</textarea>
     <div class="btns" style="margin-top:8px"><button class="btn" id="tx-mic">🎤 Sprechen</button><button class="btn pri" id="tx-go">Erkennen</button></div>
     <div id="tx-res"></div>`);
   wireSeg('tx-meal', v => { T.meal = v; });
   const draw = () => {
     const ok = T.items.filter(i => i.food), tot = sumOf(ok.map(i => calcEntry(i.food, i.grams)));
-    $('#tx-res').innerHTML = !T.items.length ? '' : `<h3>Erkannt</h3>${T.items.map((i, k) => i.food ? `<button class="row" data-ti="${k}"><div class="ic">${i.src === 'off' ? '🌍' : i.src === 'db' ? '📦' : '✓'}</div><div class="mid"><b>${esc(i.food.name)}${i.food.brand ? ` (${esc(i.food.brand)})` : ''}</b><small>${de(i.grams)} ${i.food.unit || 'g'} · „${esc(i.it.raw)}“</small></div><div class="rt"><b>${de(calcEntry(i.food, i.grams).kcal)}</b><small>kcal</small></div></button>` : `<button class="row" data-ti="${k}"><div class="ic">❓</div><div class="mid"><b>${esc(i.it.term)}</b><small>${i.busy ? '⏳ suche online…' : 'nicht gefunden – antippen zum Suchen'}</small></div></button>`).join('')}
+    $('#tx-res').innerHTML = !T.items.length ? '' : `<h3>Erkannt</h3>${T.items.map((i, k) => i.food ? `<button class="row" data-ti="${k}"><div class="ic">${i.src === 'ai' ? '🤖' : i.src === 'off' ? '🌍' : i.src === 'db' ? '📦' : '✓'}</div><div class="mid"><b>${esc(i.food.name)}${i.food.brand ? ` (${esc(i.food.brand)})` : ''}</b><small>${de(i.grams)} ${i.food.unit || 'g'} · „${esc(i.it.raw)}“</small></div><div class="rt"><b>${de(calcEntry(i.food, i.grams).kcal)}</b><small>kcal</small></div></button>` : `<button class="row" data-ti="${k}"><div class="ic">❓</div><div class="mid"><b>${esc(i.it.term)}</b><small>${i.busy ? '⏳ suche online…' : 'nicht gefunden – antippen zum Suchen'}</small></div></button>`).join('')}
       <div class="row" style="justify-content:space-between"><b>Zusammen</b><b>${de(tot.kcal)} kcal</b></div>
       <div class="btns"><button class="btn pri" id="tx-save" ${ok.length ? '' : 'disabled'}>${ok.length} ${ok.length === 1 ? 'Eintrag' : 'Einträge'} speichern</button></div>
-      <p class="muted" style="font-size:12px">Antippen, um etwas zu ändern oder ein anderes Lebensmittel zu wählen. ✓ = deine Lebensmittel, 📦 = Datenbank, 🌍 = online (bitte prüfen).</p>`;
+      <p class="muted" style="font-size:12px">Antippen, um etwas zu ändern oder ein anderes Lebensmittel zu wählen. ✓ = deine Lebensmittel, 📦 = Datenbank, 🌍 = online, 🤖 = von Claude geschätzt (bitte prüfen).</p>`;
     $$('#tx-res [data-ti]').forEach(b => b.onclick = () => { const it = T.items[+b.dataset.ti]; T.text = $('#tx-in').value;
       const back = () => textSheet(null, true);
       if(it.food) amountSheet(it.food, T.meal, null, {pick:(food, g) => { it.food = rememberFood(food); it.grams = g; back(); }, grams:it.grams, del:() => { T.items.splice(T.items.indexOf(it), 1); back(); }, back});
@@ -1872,6 +1873,86 @@ async function refreshEverything(){
   sh.addEventListener('touchend', () => { if(y0 == null) return; y0 = null; sh.classList.remove('drag'); sh.style.transform = ''; if(drag && dy > (fromGrab ? 70 : 110)) closeSheet(); drag = false; });
 })();
 
+/* ================= Teller-Foto: Claude erkennt, was auf dem Teller liegt ================= */
+const AI_MODELS = [['claude-sonnet-5-5', 'Genau (Sonnet 5.5)'], ['claude-haiku-5-5', 'Günstig (Haiku 5.5)']];
+const AI = Object.assign({key:'', model:'claude-sonnet-5-5'}, store('fx_ai') || {}); // eigener Speicher – nicht in der Sicherung
+const saveAI = () => store('fx_ai', AI);
+const AI_PROMPT = `Du bist ein Ernährungs-Assistent. Erkenne auf dem Foto alle Speisen und Getränke, die gegessen bzw. getrunken werden (keine Teller, Besteck, Deko).
+Schätze für jede Komponente die Menge in Gramm (Getränke in ml) so realistisch wie möglich – achte auf Tellergröße und Proportionen. Zerlege zusammengesetzte Gerichte in sinnvolle Bestandteile (z. B. Dönerteller → Dönerfleisch, Pommes frites, Krautsalat, Knoblauchsoße).
+Nutze kurze deutsche Namen, wie sie in einer Nährwerttabelle stehen (z. B. „Hähnchenbrust gebraten“, „Reis gekocht“, „Kartoffeln gekocht“).
+Gib zusätzlich deine Schätzung der Nährwerte pro 100 g an.
+Antworte NUR mit JSON in genau diesem Format, ohne weiteren Text:
+{"items":[{"name":"…","grams":0,"kcal100":0,"p100":0,"c100":0,"f100":0,"sure":0.0}],"dish":"kurzer Name des Gerichts","hint":"optional: kurzer Hinweis, z. B. wenn etwas schwer zu erkennen ist"}
+"sure" ist deine Sicherheit von 0 bis 1. Wenn kein Essen zu sehen ist, gib {"items":[],"hint":"…"} zurück.`;
+async function aiCall(content, maxTokens){
+  const r = await fetch('https://api.anthropic.com/v1/messages', {method:'POST', headers:{'x-api-key':AI.key.trim(), 'anthropic-version':'2023-06-01', 'content-type':'application/json', 'anthropic-dangerous-direct-browser-access':'true'},
+    body:JSON.stringify({model:AI.model, max_tokens:maxTokens || 1200, messages:[{role:'user', content}]})});
+  let j = null; try{ j = await r.json(); }catch(e){}
+  if(!r.ok){
+    const m = (j && j.error && j.error.message) || '';
+    if(r.status === 401) throw new Error('Der API-Schlüssel ist ungültig – bitte in den Einstellungen prüfen.');
+    if(r.status === 400 && /credit|balance|billing/i.test(m)) throw new Error('Kein Guthaben mehr in der Claude Console – bitte aufladen.');
+    if(r.status === 429) throw new Error('Zu viele Anfragen – kurz warten und nochmal probieren.');
+    if(r.status === 529 || r.status >= 500) throw new Error('Claude ist gerade überlastet – bitte gleich nochmal probieren.');
+    throw new Error(`Fehler ${r.status}${m ? ': ' + m : ''}`);
+  }
+  return ((j && j.content) || []).filter(c => c.type === 'text').map(c => c.text).join('\n');
+}
+function aiParse(txt){
+  const a = txt.indexOf('{'), b = txt.lastIndexOf('}'); if(a < 0 || b <= a) throw new Error('Claude hat keine auswertbare Antwort geliefert.');
+  return JSON.parse(txt.slice(a, b + 1));
+}
+/* Erkanntes mit der Datenbank abgleichen; passt der Treffer nicht zur Schätzung, die Schätzung nehmen */
+function aiToItem(x){
+  const name = String(x.name || '').trim(), g = Math.max(1, Math.round(+x.grams || 100));
+  const est = {id:'ai:' + normTxt(name).replace(/ /g, '-'), name, brand:'', per100:{kcal:+x.kcal100 || 0, p:+x.p100 || 0, c:+x.c100 || 0, f:+x.f100 || 0}, serving:null, unit:'g', src:'ai'};
+  let food = matchFood(name), src = 'local';
+  if(!food){ food = fdbSearch(name, 1)[0] || null; src = 'db'; }
+  if(food && est.per100.kcal){ const k = food.per100.kcal || 0; if(Math.abs(k - est.per100.kcal) > Math.max(60, est.per100.kcal * 0.5)) food = null; }
+  if(!food){ food = est; src = 'ai'; }
+  return {it:{raw:`${name} ~${g} g`, qty:g, unit:UNITS[1], term:name}, food, grams:g, src, sure:+x.sure || null};
+}
+function aiSetupSheet(after){
+  openSheet(`<h2>🤖 Teller-Foto mit Claude</h2>
+    <p class="muted" style="margin-top:0">Du fotografierst deinen Teller, Claude erkennt die Speisen und schätzt die Mengen. Die Nährwerte kommen dann aus deiner Datenbank, Mengen korrigierst du per Antippen.</p>
+    <ol class="muted" style="padding-left:20px;margin:6px 0 10px"><li>In der <b>Claude Console</b> anmelden bzw. registrieren</li><li>Unter „Billing“ etwas Guthaben aufladen (z. B. 5 $ – reicht sehr lange)</li><li>Unter „API Keys“ einen Schlüssel erstellen, kopieren und hier einfügen</li></ol>
+    <button class="btn" id="ai-open" style="width:100%">🌐 Claude Console öffnen</button>
+    <label class="f">API-Schlüssel</label><input type="password" id="ai-key" value="${esc(AI.key)}" placeholder="sk-ant-…" autocomplete="off">
+    <label class="f">Modell</label>${segHtml('ai-model', AI_MODELS, AI.model)}
+    <p class="muted" style="font-size:12px;margin-top:6px">Grob: „Genau“ ca. 0,5 Cent pro Foto, „Günstig“ unter 0,1 Cent pro Foto.</p>
+    <div class="btns"><button class="btn pri" id="ai-save">Speichern</button><button class="btn" id="ai-test">Testen</button>${AI.key ? '<button class="btn del" id="ai-del">Entfernen</button>' : ''}</div>
+    <div class="muted" id="ai-st" style="margin-top:8px"></div>
+    <p class="muted" style="font-size:12px;margin-top:12px">🔒 Der Schlüssel bleibt nur auf deinem Handy und wird nicht mitgesichert. Das Foto (verkleinert) geht zur Auswertung an Anthropic. Die Kosten laufen über die Claude Console, nicht über dein Claude-Abo.</p>`);
+  wireSeg('ai-model');
+  const take = () => { AI.key = $('#ai-key').value.trim(); AI.model = segVal('ai-model') || AI.model; saveAI(); };
+  $('#ai-open').onclick = () => openUrl('https://platform.claude.com/');
+  $('#ai-save').onclick = () => { take(); if(!AI.key){ toast('Bitte den Schlüssel einfügen'); return; } toast('✓ Gespeichert'); if(after) after(); else closeSheet(); };
+  $('#ai-test').onclick = async () => { take(); if(!AI.key){ toast('Bitte den Schlüssel einfügen'); return; } $('#ai-st').textContent = '⏳ Teste…'; try{ await aiCall([{type:'text', text:'Antworte nur mit: OK'}], 10); $('#ai-st').textContent = '✓ Schlüssel funktioniert'; }catch(e){ $('#ai-st').textContent = '⚠️ ' + e.message; } };
+  if($('#ai-del')) $('#ai-del').onclick = () => { if(!confirmTwice('#ai-del')) return; AI.key = ''; saveAI(); closeSheet(); toast('Schlüssel entfernt'); };
+}
+async function aiPhotoSheet(meal){
+  meal = meal || mealForNow();
+  if(!AI.key){ aiSetupSheet(() => aiPhotoSheet(meal)); return; }
+  openSheet(`<h2>📸 Teller fotografieren</h2><p class="muted" style="margin-top:0">Von schräg oben, ganzer Teller im Bild, gutes Licht. Ein Löffel oder eine Gabel daneben hilft beim Schätzen der Größe.</p>
+    <div class="btns" style="margin-top:4px"><button class="btn pri" id="ap-cam">📷 Foto aufnehmen</button><button class="btn" id="ap-gal">🖼️ Aus Galerie</button></div>
+    <div id="ap-st" class="muted" style="margin-top:10px"></div>
+    <div style="text-align:right;margin-top:8px"><button class="chip" id="ap-set">⚙️ Einstellungen</button></div>`);
+  $('#ap-set').onclick = () => aiSetupSheet(() => aiPhotoSheet(meal));
+  const run = async camera => {
+    const img = await pickImage(camera, 1100, 0.82); if(!img) return;
+    const st = $('#ap-st'); if(st) st.innerHTML = `<img src="${img}" style="width:100%;max-height:240px;object-fit:cover;border-radius:12px;margin-bottom:8px"><div>🤖 Claude schaut sich den Teller an…</div>`;
+    try{
+      await fdbLoad();
+      const res = aiParse(await aiCall([{type:'image', source:{type:'base64', media_type:'image/jpeg', data:img.split(',')[1]}}, {type:'text', text:AI_PROMPT}]));
+      const items = (res.items || []).filter(x => x && x.name).map(aiToItem);
+      if(!items.length){ if($('#ap-st')) $('#ap-st').innerHTML = `<img src="${img}" style="width:100%;max-height:240px;object-fit:cover;border-radius:12px;margin-bottom:8px"><div>🤷 Kein Essen erkannt.${res.hint ? ' ' + esc(res.hint) : ''} Probier es mit einem anderen Foto.</div>`; return; }
+      _tx = {meal, text:items.map(i => `${i.grams} g ${i.food.name}`).join(', '), items, img:await scaleImage(img, 500, 0.7), aiNote:[res.dish, res.hint].filter(Boolean).join(' · ')};
+      textSheet(null, true);
+    }catch(e){ if($('#ap-st')) $('#ap-st').innerHTML = `<div>⚠️ ${esc(e.message || String(e))}</div>`; }
+  };
+  $('#ap-cam').onclick = () => run(true); $('#ap-gal').onclick = () => run(false);
+}
+
 /* ================= Navigation ================= */
 function showView(v){
   S.view = v; if(!S.day) S.day = todayStr();
@@ -1901,6 +1982,7 @@ $('#gear').onclick = () => {
     <div class="set-row"><div>⌚ Garmin<div class="muted">${gActive() ? (S.g.err ? 'Problem – antippen' : 'verbunden') : 'nicht verbunden'}</div></div><button class="chip" id="s-g">${gActive() ? 'Verwalten' : 'Verbinden'}</button></div>
     <div class="sw"><div>👟 Schritte mit dem Handy zählen<div class="muted">${gActive() ? 'Ersatz, wenn die Uhr nicht dran war' : 'über den Schrittzähler-Sensor'}</div></div><button class="tog${c.phoneSteps ? ' on' : ''}" id="s-steps"></button></div>
     <div class="set-row"><div>🍏 Yazio<div class="muted">Tagebuch & Gewicht übernehmen</div></div><button class="chip" id="s-yz">Importieren</button></div>
+    <div class="set-row"><div>🤖 Teller-Foto mit Claude<div class="muted">${AI.key ? 'eingerichtet · ' + esc((AI_MODELS.find(m => m[0] === AI.model) || ['', AI.model])[1]) : 'Speisen per Foto erkennen'}</div></div><button class="chip" id="s-ai">${AI.key ? 'Verwalten' : 'Einrichten'}</button></div>
     <div class="set-row"><div>📦 Lebensmittel-Datenbank<div class="muted">${FDB.meta ? `${de(FDB.meta.count)} Produkte · Stand ${esc(FDB.meta.date)}${FDB.update ? ' · <b style="color:var(--acc)">Update verfügbar</b>' : ''}` : 'offline suchen & scannen'}</div></div><button class="chip" id="s-fdb">${FDB.meta ? 'Verwalten' : 'Laden'}</button></div>
     <h3>Erinnerungen</h3>
     <div class="sw"><div>Push-Benachrichtigungen<div class="muted" id="s-notinfo"></div></div><button class="tog${c.notify ? ' on' : ''}" id="s-not"></button></div>
@@ -1917,7 +1999,7 @@ $('#gear').onclick = () => {
     <p class="muted" style="font-size:12px;margin-top:12px">🔒 Alle Daten bleiben auf deinem Handy (plus Sicherung in <i>Dokumente/Fitness-Multiversum</i>). Lebensmittel-Suche über Open Food Facts, Aktivität über die offizielle Garmin Personal API.<br>Die Kalorien-Ziele sind Richtwerte, keine medizinische Beratung.</p>`);
   const grab = () => { c.name = $('#s-name').value.trim(); c.mealTimes = {breakfast:$('#s-tb').value || '09:30', lunch:$('#s-tl').value || '13:30', dinner:$('#s-td').value || '19:30'}; c.weighAt = $('#s-tw').value || '07:30'; c.glass = Math.max(50, parseInt($('#s-glass').value, 10) || 250); saveCfg(); renderAll(); };
   ['#s-name', '#s-tb', '#s-tl', '#s-td', '#s-tw', '#s-glass'].forEach(s => $(s).onchange = grab);
-  $('#s-goal').onclick = goalSheet; $('#s-foods').onclick = myFoodsSheet; $('#s-dish').onclick = () => dishesSheet(mealForNow()); $('#s-ch').onclick = challengeSheet; $('#s-fast').onclick = fastSheet; $('#s-g').onclick = garminSheet; $('#s-yz').onclick = yazioSheet; $('#s-steps').onclick = async e => { const b = e.currentTarget, want = !c.phoneSteps; if(await togglePhoneSteps(want)) b.classList.toggle('on', !!S.cfg.phoneSteps); }; $('#s-fdb').onclick = fdbSheet;
+  $('#s-goal').onclick = goalSheet; $('#s-foods').onclick = myFoodsSheet; $('#s-dish').onclick = () => dishesSheet(mealForNow()); $('#s-ch').onclick = challengeSheet; $('#s-fast').onclick = fastSheet; $('#s-g').onclick = garminSheet; $('#s-yz').onclick = yazioSheet; $('#s-steps').onclick = async e => { const b = e.currentTarget, want = !c.phoneSteps; if(await togglePhoneSteps(want)) b.classList.toggle('on', !!S.cfg.phoneSteps); }; $('#s-fdb').onclick = fdbSheet; $('#s-ai').onclick = () => aiSetupSheet();
   $('#s-not').onclick = async e => { c.notify = !c.notify; e.currentTarget.classList.toggle('on', c.notify); if(c.notify) await askNotify(true); saveCfg(); renderNotifyInfo(); };
   [['#s-meal', 'mealRemind'], ['#s-weigh', 'weighRemind'], ['#s-water', 'waterRemind']].forEach(([id, k]) => $(id).onclick = e => { c[k] = !c[k]; e.currentTarget.classList.toggle('on', c[k]); saveCfg(); if(c[k]) askNotify(false); });
   $('#s-bkn').onclick = () => writeBackup(true);

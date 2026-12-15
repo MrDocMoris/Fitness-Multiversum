@@ -14,6 +14,7 @@ Deine eigene Ernährungs- und Fitness-App, ähnlich wie Yazio, aber nur für dic
 - **Morgen-Check**: Erholungswert aus Schlaf, nächtlicher HRV, Body Battery und Ruhepuls, mit Trainingsempfehlung und 14-Tage-Verlauf
 - **Garmin im Hintergrund**: Android holt die Garmin-Daten alle 3 Stunden, auch nachts bei geschlossener App. Morgens ist alles da
 - **Schritte vom Handy**: Der Schrittzähler-Sensor zählt mit, auch bei geschlossener App. Ersatz, wenn die Uhr nicht dran war
+- **📸 Teller-Foto mit Claude**: Speisen auf dem Foto erkennen und Mengen schätzen, Nährwerte aus der Datenbank (eigener API-Schlüssel aus der Claude Console, bleibt nur auf dem Handy)
 - **„Nur Kalorien“ merken**: schnell eingetragene Mahlzeiten (z. B. Dönerteller) werden als Lebensmittel gespeichert und tauchen in der Suche auf
 - **Garmin-Extras**: Trinkmenge aus Garmin und Schweißverlust aufs Wasser-Ziel, Intensitätsminuten als Wochenziel mit Serie, Aktivitätsdetails (Puls-Zonen, Trainingseffekt, Tempo, Höhenmeter), VO2max-Verlauf und Fitnessalter, Schlafphasen über 14 Nächte samt Zusammenhang Schlaf ↔ Essen, Ruhepuls- und HRV-Trend
 - **Garmin** (offizielle Personal API): Schritte, Aktiv- und Gesamtkalorien, Ruhepuls, Body Battery, Stress, Schlaf, Gewicht (Garmin-Waage) und Aktivitäten. Sport-Kalorien werden dem Tagesziel gutgeschrieben (0/50/100 %). Automatischer Abgleich beim Öffnen (höchstens alle 30 Minuten)
